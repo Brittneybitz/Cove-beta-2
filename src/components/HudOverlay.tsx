@@ -41,6 +41,7 @@ import {
   XBOX_BUTTON_NAMES,
   ACTION_DESCRIPTIONS,
 } from '../services/gamepadService';
+import { WhaleSpeechBubbleData } from '../services/whaleDialogueManager';
 
 interface HudOverlayProps {
   inventory: Inventory;
@@ -88,6 +89,7 @@ interface HudOverlayProps {
   isNintendogsMode?: boolean;
   onToggleNintendogsMode?: () => void;
   onOpenCryStudio?: () => void;
+  onOpenCallResponse?: () => void;
   showNameplates?: boolean;
   onToggleNameplates?: () => void;
   onTapGlass?: () => void;
@@ -98,6 +100,37 @@ interface HudOverlayProps {
   onToggleResources?: () => void;
   activeTabName?: string;
   onOpenXboxTutorial?: () => void;
+  // Seabed World Architect
+  isArchitectMode?: boolean;
+  onOpenArchitect?: () => void;
+  // Shipwreck Expeditions for Enlisted Whales
+  onOpenExpedition?: () => void;
+  // Daily Quests & HUD Cycle
+  onOpenQuests?: () => void;
+  questsBadge?: { completed: number; total: number; hasClaimable: boolean };
+  onCycleTab?: (dir: 1 | -1) => void;
+  // Starter Tutorial & Guide
+  onOpenStarterTutorial?: () => void;
+  // Ocean Tycoon Overworld Careers
+  onOpenTycoon?: () => void;
+  // Save Files & Load States
+  onOpenSaveManager?: () => void;
+  // Seabed Crafting & Ocean Shop
+  onOpenCraftingShop?: () => void;
+  // Whale Court & Whale Jail
+  onOpenJail?: () => void;
+  jailInmatesCount?: number;
+  // Socio-Economic Whale Speech Bubbles
+  whaleSpeechBubbles?: WhaleSpeechBubbleData[];
+  onDismissWhaleBubble?: (bubbleId: string) => void;
+  // Lavish Slacking Worker Alert
+  slackingAlert?: { whaleId: string; whaleName: string; personality: string } | null;
+  onCatchSlackingWorker?: (whaleId: string) => void;
+  // Rave Candy Sandstorm Disco Party
+  raveSecondsLeft?: number;
+  raveFrenzyCoinsEarned?: number;
+  // Custom Audio Studio
+  onOpenAudioStudio?: () => void;
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
@@ -123,20 +156,34 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onCycleTimeOfDay,
   isRaveParty,
   onTriggerRave,
+  raveSecondsLeft,
+  raveFrenzyCoinsEarned,
   onOpenHousing,
   onOpenCollege,
   onOpenTherapy,
   onOpenCatalog,
+  onOpenTycoon,
+  onOpenSaveManager,
+  onOpenCraftingShop,
+  onOpenAudioStudio,
   isSharkRaidActive = false,
   controlScheme,
   onToggleControlScheme,
   onMobileMoveVectorChange,
   isMicListening = false,
+  isArchitectMode = false,
+  onOpenArchitect,
+  onOpenExpedition,
+  onOpenQuests,
+  questsBadge,
+  onCycleTab,
+  onOpenStarterTutorial,
   audioMicLevel = 0,
   onToggleMic,
   isNintendogsMode = false,
   onToggleNintendogsMode,
   onOpenCryStudio,
+  onOpenCallResponse,
   showNameplates = true,
   onToggleNameplates,
   onTapGlass,
@@ -146,8 +193,19 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onToggleResources,
   activeTabName,
   onOpenXboxTutorial,
+  onOpenJail,
+  jailInmatesCount = 0,
+  whaleSpeechBubbles = [],
+  onDismissWhaleBubble,
+  slackingAlert,
+  onCatchSlackingWorker,
 }) => {
   const [uiMinimized, setUiMinimized] = useState(false);
+  const [activeNavGroup, setActiveNavGroup] = useState<'society' | 'world' | 'voice' | 'cove' | null>(null);
+  const toggleNavGroup = (group: 'society' | 'world' | 'voice' | 'cove') => {
+    soundManager.playClick();
+    setActiveNavGroup((prev) => (prev === group ? null : group));
+  };
   const [internalSettingsOpen, setInternalSettingsOpen] = useState(false);
   const isSettingsOpen = propsIsSettingsOpen !== undefined ? propsIsSettingsOpen : internalSettingsOpen;
 
@@ -334,332 +392,699 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
       )}
 
-      {/* Top Navigation Bar: GDD Systems */}
-      <div className="pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/80 px-3 py-1.5 rounded-2xl shadow-xl backdrop-blur-md max-w-[96vw] overflow-x-auto">
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onOpenHousing();
-          }}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-cyan-300 hover:bg-slate-800 transition whitespace-nowrap"
-        >
-          <Home size={14} />
-          <span>Housing & Bills</span>
-        </button>
-
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onOpenCollege();
-          }}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-indigo-300 hover:bg-slate-800 transition whitespace-nowrap"
-        >
-          <GraduationCap size={14} />
-          <span>College & Careers</span>
-        </button>
-
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onOpenTherapy();
-          }}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-pink-300 hover:bg-slate-800 transition whitespace-nowrap"
-        >
-          <Heart size={14} />
-          <span>Therapy & Drama</span>
-        </button>
-
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onOpenCatalog();
-          }}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-amber-300 hover:bg-slate-800 transition whitespace-nowrap"
-        >
-          <BookOpen size={14} />
-          <span>50 Species Dex</span>
-        </button>
-
-        {/* Time of Day Cycle */}
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onCycleTimeOfDay();
-          }}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-sky-200 hover:bg-slate-700 transition border border-slate-700 whitespace-nowrap"
-          title="Toggle Time of Day"
-        >
-          <Sun size={13} />
-          <span>{timeIcons[timeOfDay]}</span>
-        </button>
-
-        {/* Ambient Ocean Music Toggle */}
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            toggleAmbientMusic();
-          }}
-          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition border whitespace-nowrap ${
-            isMusicPlaying
-              ? 'bg-sky-600/90 text-white border-sky-400 shadow-md'
-              : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-          }`}
-          title="Toggle Ambient Ocean Synth Soundtrack"
-        >
-          <Music size={13} />
-          <span>{isMusicPlaying ? 'Ocean Music 🎵' : 'Mute Music'}</span>
-        </button>
-
-        {/* Whistle Mic Summon Button */}
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onToggleMic?.();
-          }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition border whitespace-nowrap shadow-lg ${
-            isMicListening
-              ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white border-emerald-300 ring-2 ring-emerald-400/50'
-              : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-          }`}
-          title="Turn on mic and whistle to summon your whale to the screen!"
-        >
-          {isMicListening ? <Mic size={14} className="text-white animate-pulse" /> : <MicOff size={14} />}
-          <span>{isMicListening ? 'Whistle Mic: ON' : 'Whistle Mic: OFF'}</span>
-          {isMicListening && (
-            <div className="w-10 h-2 bg-slate-950/80 rounded-full overflow-hidden border border-emerald-400/60 ml-0.5">
-              <div
-                className="h-full bg-emerald-400 transition-all duration-75"
-                style={{ width: `${Math.min(100, (audioMicLevel || 0) * 1.6)}%` }}
-              />
-            </div>
+      {/* Top Single-Tier Categorized Navigation Bar (Slim, Uniform & Aesthetic) */}
+      <div className="pointer-events-auto absolute top-2.5 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 z-20">
+        <div className="flex items-center gap-1 bg-slate-950/85 border border-slate-700/60 px-2 py-0.5 rounded-full shadow-xl backdrop-blur-xl">
+          {/* Quick HUD Tab Cycle Prev [LB] */}
+          {onCycleTab && (
+            <button
+              onClick={() => {
+                soundManager.playBubble();
+                onCycleTab(-1);
+              }}
+              className="h-6.5 px-1.5 rounded-full text-[10px] font-mono font-bold bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
+              title="Previous Tab [Xbox LB]"
+            >
+              ◀ LB
+            </button>
           )}
-        </button>
 
-        {/* Rave Candy Strobe Party Button */}
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onTriggerRave();
-          }}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-            isRaveParty
-              ? 'bg-gradient-to-r from-pink-500 via-purple-500 to-cyan-500 text-white animate-pulse shadow-lg'
-              : 'bg-slate-800 hover:bg-purple-950 text-purple-300 border border-purple-800/60'
-          }`}
-        >
-          <span>🍭</span>
-          <span>{isRaveParty ? 'Rave Active!' : `Rave (${inventory.raveCandies})`}</span>
-        </button>
+          {/* Master Tutorial & Field Guide Button */}
+          {onOpenStarterTutorial && (
+            <button
+              onClick={() => {
+                soundManager.playBubble();
+                setActiveNavGroup(null);
+                onOpenStarterTutorial();
+              }}
+              className="h-6.5 px-2 rounded-full text-[11px] font-bold bg-gradient-to-r from-amber-500/20 to-yellow-500/10 text-amber-300 border border-amber-400/40 hover:from-amber-500/30 hover:to-yellow-500/20 shadow-xs flex items-center gap-1 transition cursor-pointer"
+              title="Starter Tutorial & Guide (Earn +300 Coins)"
+            >
+              <span>📘</span>
+              <span>Tutorial</span>
+              <span className="text-[9px] font-mono text-amber-300 bg-amber-950/80 px-1 rounded-full">+300🪙</span>
+            </button>
+          )}
 
-        {/* Nintendogs Mode Screen Call Button */}
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onToggleNintendogsMode?.();
-          }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap shadow-lg border ${
-            isNintendogsMode
-              ? 'bg-gradient-to-r from-pink-600 via-rose-600 to-amber-500 text-white border-pink-300 ring-2 ring-pink-400/50'
-              : 'bg-slate-800 hover:bg-slate-700 text-pink-300 border-pink-700/50'
-          }`}
-          title="Call Oreo directly to the screen like a Nintendog for close-up petting & feeding!"
-        >
-          <span>🐾</span>
-          <span>{isNintendogsMode ? 'Oreo at Glass 💕' : 'Screen Call'}</span>
-        </button>
-
-        {/* Whale Cry Studio Button */}
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onOpenCryStudio?.();
-          }}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-cyan-950 text-cyan-300 border border-cyan-700/50 transition whitespace-nowrap"
-          title="Record or upload custom cries for all 7 whale emotions!"
-        >
-          <Mic size={13} className="text-cyan-400" />
-          <span>Cry Studio 🎙️</span>
-        </button>
-
-        {/* Settings Button */}
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            toggleSettings();
-          }}
-          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition border ${
-            isSettingsOpen ? 'bg-sky-600 text-white border-sky-400' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-          }`}
-          title="Controls & Audio Settings"
-        >
-          <Settings size={14} />
-          <span>Settings</span>
-        </button>
-
-        {/* Universal Minimize Tab Button */}
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            setUiMinimized(true);
-          }}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition"
-          title="Hide All UI (Clean View)"
-        >
-          <EyeOff size={14} />
-          <span>Hide UI</span>
-        </button>
-      </div>
-
-      {/* Listening status badge when Mic is active */}
-      {isMicListening && (
-        <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 bg-emerald-950/90 border border-emerald-400/70 text-emerald-200 text-xs px-4 py-1.5 rounded-full shadow-2xl flex items-center gap-2.5 animate-in fade-in backdrop-blur-md">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-          <span>
-            Whistle into your mic or call <strong>"Hey Oreo!"</strong> to summon your whale to the screen! 💖🐳
-          </span>
-        </div>
-      )}
-
-      {/* Top Left: Quick Controls & Roster Hub */}
-      <div className="pointer-events-auto absolute top-16 left-4 flex flex-col gap-2 max-w-[280px]">
-        {/* Model Customizer & 3D Tools */}
-        <div className="flex gap-2">
+          {/* Daily Quests Highlight Pill */}
           <button
             onClick={() => {
-              soundManager.playClick();
-              onOpenModelManager();
+              soundManager.playBubble();
+              setActiveNavGroup(null);
+              onOpenQuests?.();
             }}
-            className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-emerald-300 bg-slate-900/90 border border-emerald-500/40 shadow-lg hover:bg-slate-800 transition"
+            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+              questsBadge?.hasClaimable
+                ? 'bg-amber-500/25 text-amber-200 border-amber-400 shadow-sm animate-pulse font-bold'
+                : 'bg-slate-900/80 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white'
+            }`}
+            title="Daily Pod Quests & Coin Rewards"
           >
-            <span>📦</span>
-            <span>3D Models ({customModelCount}/6)</span>
+            <span>🎯</span>
+            <span>Quests</span>
+            {questsBadge && (
+              <span
+                className={`text-[9px] font-mono px-1 rounded-full ${
+                  questsBadge.hasClaimable
+                    ? 'bg-amber-400 text-slate-950 font-black'
+                    : 'bg-slate-950 text-slate-400'
+                }`}
+              >
+                {questsBadge.completed}/{questsBadge.total}
+              </span>
+            )}
+          </button>
+
+          {/* Tycoon Careers Pill */}
+          {onOpenTycoon && (
+            <button
+              onClick={() => {
+                soundManager.playBubble();
+                setActiveNavGroup(null);
+                onOpenTycoon();
+              }}
+              className="h-6.5 px-2 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition cursor-pointer flex items-center gap-1 shadow-xs"
+              title="Tycoon Job Assignments & Resource Production"
+            >
+              <span>💼</span>
+              <span>Tycoon</span>
+            </button>
+          )}
+
+          {/* Quick Save & Load Manager Pill */}
+          {onOpenSaveManager && (
+            <button
+              onClick={() => {
+                soundManager.playBubble();
+                setActiveNavGroup(null);
+                onOpenSaveManager();
+              }}
+              className="h-6.5 px-2 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition cursor-pointer flex items-center gap-1 shadow-xs"
+              title="Save Files, Load States & Blank Slate Map"
+            >
+              <span>💾</span>
+              <span>Save/Load</span>
+            </button>
+          )}
+
+          {/* Seabed Crafting & Shop Pill */}
+          {onOpenCraftingShop && (
+            <button
+              onClick={() => {
+                soundManager.playBubble();
+                setActiveNavGroup(null);
+                onOpenCraftingShop();
+              }}
+              className="h-6.5 px-2 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition cursor-pointer flex items-center gap-1 shadow-xs"
+              title="Open Seabed Crafting, Ocean Shop, Trade & Stat Enhancers"
+            >
+              <span>🛍️</span>
+              <span>Craft & Shop</span>
+            </button>
+          )}
+
+          <div className="w-px h-3.5 bg-slate-800 mx-0.5" />
+
+          {/* Category Dropdown Toggles */}
+          <button
+            onClick={() => toggleNavGroup('society')}
+            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+              activeNavGroup === 'society'
+                ? 'bg-sky-500/25 text-sky-200 border-sky-400/60 shadow-xs'
+                : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-900/60'
+            }`}
+            title="Society & Pod Life"
+          >
+            <span>🏛️ Society</span>
+            <span className="text-[8px] opacity-70">{activeNavGroup === 'society' ? '▲' : '▼'}</span>
           </button>
 
           <button
+            onClick={() => toggleNavGroup('world')}
+            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+              activeNavGroup === 'world'
+                ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/60 shadow-xs'
+                : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-900/60'
+            }`}
+            title="World & Seabed Builder"
+          >
+            <span>🎨 World</span>
+            <span className="text-[8px] opacity-70">{activeNavGroup === 'world' ? '▲' : '▼'}</span>
+          </button>
+
+          <button
+            onClick={() => toggleNavGroup('voice')}
+            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+              activeNavGroup === 'voice'
+                ? 'bg-purple-500/25 text-purple-200 border-purple-400/60 shadow-xs'
+                : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-900/60'
+            }`}
+            title="Whistle Mic & Marine Audio"
+          >
+            <span>🎙️ Voice</span>
+            <span className="text-[8px] opacity-70">{activeNavGroup === 'voice' ? '▲' : '▼'}</span>
+          </button>
+
+          <button
+            onClick={() => toggleNavGroup('cove')}
+            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+              activeNavGroup === 'cove'
+                ? 'bg-amber-500/25 text-amber-200 border-amber-400/60 shadow-xs'
+                : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-900/60'
+            }`}
+            title="Cove Atmosphere & Activities"
+          >
+            <span>☀️ Cove</span>
+            <span className="text-[8px] opacity-70">{activeNavGroup === 'cove' ? '▲' : '▼'}</span>
+          </button>
+
+          <div className="w-px h-3.5 bg-slate-800 mx-0.5" />
+
+          {/* Quick Settings */}
+          <button
             onClick={() => {
               soundManager.playClick();
-              onOpenRoster();
+              setActiveNavGroup(null);
+              toggleSettings();
             }}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-sky-300 bg-slate-900/90 border border-sky-500/40 shadow-lg hover:bg-slate-800 transition"
+            className={`w-6.5 h-6.5 rounded-full flex items-center justify-center transition cursor-pointer ${
+              isSettingsOpen ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-900'
+            }`}
+            title="Game & Controls Settings"
           >
-            <Trophy size={14} />
-            <span>Pod ({rosterCount})</span>
+            <Settings size={13} />
           </button>
+
+          {/* Hide UI for Zen 3D View */}
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              setActiveNavGroup(null);
+              setUiMinimized(true);
+            }}
+            className="w-6.5 h-6.5 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-900 transition cursor-pointer"
+            title="Hide UI (Zen 3D View)"
+          >
+            <EyeOff size={13} />
+          </button>
+
+          {/* Quick HUD Tab Cycle Next [RB] */}
+          {onCycleTab && (
+            <button
+              onClick={() => {
+                soundManager.playBubble();
+                onCycleTab(1);
+              }}
+              className="h-6.5 px-1.5 rounded-full text-[10px] font-mono font-bold bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
+              title="Next Tab [Xbox RB]"
+            >
+              RB ▶
+            </button>
+          )}
         </div>
 
-        {/* Copy Code for VS Code button */}
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onCopyCode();
-          }}
-          className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-300 bg-slate-900/90 border border-indigo-500/40 shadow-lg hover:bg-slate-800 transition"
-        >
-          <span>📋</span>
-          <span>Copy Code for VS Code</span>
-        </button>
+        {/* Floating Category Dropdown Popover (Only opens on click, auto-dismisses on selection) */}
+        {activeNavGroup && (
+          <div className="flex items-center gap-1 bg-slate-950/92 border border-slate-700/80 px-2 py-1 rounded-xl shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
+            {activeNavGroup === 'society' && (
+              <>
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenHousing();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-cyan-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <Home size={12} />
+                  <span>Housing & Bills</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenCollege();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-indigo-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <GraduationCap size={12} />
+                  <span>College</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenTherapy();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-pink-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <Heart size={12} />
+                  <span>Therapy & Drama</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenCatalog();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-amber-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <BookOpen size={12} />
+                  <span>50 Species Dex</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenRoster();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-sky-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <Trophy size={12} />
+                  <span>Pod Roster ({rosterCount})</span>
+                </button>
+
+                {onOpenJail && (
+                  <button
+                    onClick={() => {
+                      soundManager.playClick();
+                      setActiveNavGroup(null);
+                      onOpenJail();
+                    }}
+                    className="h-6 px-2 rounded-lg text-[11px] font-medium text-amber-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2 border border-amber-500/30"
+                  >
+                    <span>⚖️</span>
+                    <span>Court & Jail {jailInmatesCount > 0 ? `(${jailInmatesCount})` : ''}</span>
+                  </button>
+                )}
+              </>
+            )}
+
+            {activeNavGroup === 'world' && (
+              <>
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenModelManager();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-emerald-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <span>📦</span>
+                  <span>3D Models ({customModelCount}/17)</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenArchitect?.();
+                  }}
+                  className={`h-6 px-2 rounded-lg text-[11px] font-medium transition cursor-pointer flex items-center gap-1.2 ${
+                    isArchitectMode
+                      ? 'bg-amber-400 text-slate-950 font-bold shadow-xs'
+                      : 'text-amber-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <span>🏗️</span>
+                  <span>{isArchitectMode ? 'Exit Architect' : 'Seabed Snap-Placer'}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenExpedition?.();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-amber-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <span>⚓</span>
+                  <span>Expeditions & Navy</span>
+                </button>
+
+                {onOpenCraftingShop && (
+                  <button
+                    onClick={() => {
+                      soundManager.playClick();
+                      setActiveNavGroup(null);
+                      onOpenCraftingShop();
+                    }}
+                    className="h-6 px-2 rounded-lg text-[11px] font-medium text-amber-200 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                  >
+                    <span>🛍️</span>
+                    <span>Craft & Ocean Shop</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onCopyCode();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-indigo-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <span>📋</span>
+                  <span>VS Code Sync</span>
+                </button>
+
+                {onOpenSaveManager && (
+                  <>
+                    <button
+                      onClick={() => {
+                        soundManager.playClick();
+                        setActiveNavGroup(null);
+                        onOpenSaveManager();
+                      }}
+                      className="h-6 px-2 rounded-lg text-[11px] font-medium text-sky-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                    >
+                      <span>💾</span>
+                      <span>Save / Load States</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        soundManager.playClick();
+                        setActiveNavGroup(null);
+                        onOpenSaveManager();
+                      }}
+                      className="h-6 px-2 rounded-lg text-[11px] font-medium text-rose-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                    >
+                      <span>🧹</span>
+                      <span>Blank Slate Map</span>
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+
+            {activeNavGroup === 'voice' && (
+              <>
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    onToggleMic?.();
+                  }}
+                  className={`h-6 px-2 rounded-lg text-[11px] font-medium transition cursor-pointer flex items-center gap-1.2 ${
+                    isMicListening
+                      ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40'
+                      : 'text-slate-300 hover:bg-slate-900'
+                  }`}
+                >
+                  {isMicListening ? <Mic size={12} className="text-emerald-300 animate-pulse" /> : <MicOff size={12} />}
+                  <span>{isMicListening ? 'Mic: ON' : 'Mic: OFF'}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenCryStudio?.();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-cyan-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <Mic size={12} />
+                  <span>Cry Studio</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onOpenCallResponse?.();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-purple-200 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <span>🐋</span>
+                  <span>Call & Response</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    toggleAmbientMusic();
+                  }}
+                  className={`h-6 px-2 rounded-lg text-[11px] font-medium transition cursor-pointer flex items-center gap-1.2 ${
+                    isMusicPlaying
+                      ? 'bg-sky-600/30 text-sky-200 border border-sky-400/30'
+                      : 'text-slate-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <Music size={12} />
+                  <span>{isMusicPlaying ? 'Music 🎵' : 'Mute'}</span>
+                </button>
+              </>
+            )}
+
+            {activeNavGroup === 'cove' && (
+              <>
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    onCycleTimeOfDay();
+                  }}
+                  className="h-6 px-2 rounded-lg text-[11px] font-medium text-sky-200 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                >
+                  <Sun size={12} />
+                  <span>{timeIcons[timeOfDay]}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    onTriggerRave();
+                  }}
+                  className={`h-6 px-2 rounded-lg text-[11px] font-medium transition cursor-pointer flex items-center gap-1.2 ${
+                    isRaveParty
+                      ? 'bg-pink-600 text-white animate-pulse shadow-xs font-bold'
+                      : 'text-purple-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <span>🍬</span>
+                  <span>{isRaveParty ? `Rave (${raveSecondsLeft || 120}s)` : `Rave Candy (${inventory.raveCandies || 0})`}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    setActiveNavGroup(null);
+                    onToggleNintendogsMode?.();
+                  }}
+                  className={`h-6 px-2 rounded-lg text-[11px] font-medium transition cursor-pointer flex items-center gap-1.2 ${
+                    isNintendogsMode
+                      ? 'bg-pink-600 text-white shadow-xs'
+                      : 'text-pink-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <span>🐾</span>
+                  <span>{isNintendogsMode ? 'Oreo at Glass' : 'Screen Call'}</span>
+                </button>
+
+                {onOpenAudioStudio && (
+                  <button
+                    onClick={() => {
+                      soundManager.playClick();
+                      setActiveNavGroup(null);
+                      onOpenAudioStudio();
+                    }}
+                    className="h-6 px-2 rounded-lg text-[11px] font-medium text-purple-300 hover:bg-slate-900 transition cursor-pointer flex items-center gap-1.2"
+                    title="Upload Custom MP3 Audio"
+                  >
+                    <span>🎵</span>
+                    <span>MP3 Studio</span>
+                  </button>
+                )}
+              </>
+            )}
+
+            {/* Quick close button for dropdown */}
+            <button
+              onClick={() => setActiveNavGroup(null)}
+              className="h-6 w-6 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-slate-800 transition flex items-center justify-center cursor-pointer ml-1"
+              title="Close menu"
+            >
+              ✕
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Top Right: Economy & Resources Bar (Hideable) */}
+      {/* Top Right: Economy & Resources Bar (Slim, Aesthetic & Aligned with Header Bar) */}
       {isResourcesHidden ? (
         <button
           onClick={() => {
             soundManager.playClick();
             toggleResources();
           }}
-          className="pointer-events-auto absolute top-16 right-4 flex items-center gap-2.5 bg-slate-900/95 hover:bg-slate-800 border border-amber-500/50 px-3.5 py-2 rounded-2xl shadow-2xl backdrop-blur-md text-xs font-bold text-amber-300 transition transform hover:scale-105 active:scale-95 group cursor-pointer z-20"
+          className="pointer-events-auto absolute top-2.5 right-3.5 h-7.5 flex items-center gap-1.5 bg-slate-950/85 hover:bg-slate-900 border border-amber-500/40 px-2.5 rounded-full shadow-lg backdrop-blur-md text-[11px] font-semibold text-amber-300 transition active:scale-95 group cursor-pointer z-20"
           title="Expand Resource Tab (or press View/Back on Xbox controller)"
         >
-          <span className="flex items-center gap-1">💰 {inventory.playerCoins}</span>
+          <span className="flex items-center gap-1 font-bold">💰 {inventory.playerCoins}</span>
           <span className="text-slate-600">|</span>
-          <span className="text-emerald-400 font-mono text-[11px]">🍖 {inventory.whaleMeat + inventory.sharkMeat}</span>
+          <span className="text-emerald-400 font-mono text-[10px]">🍖 {inventory.whaleMeat + inventory.sharkMeat}</span>
           <span className="text-slate-600">|</span>
-          <span className="text-sky-300 flex items-center gap-1 text-[11px] group-hover:text-sky-200 font-sans">
-            <Eye size={12} className="text-sky-400" />
-            <span>Resources ▼</span>
+          <span className="text-sky-300 flex items-center gap-1 text-[10px] group-hover:text-sky-200">
+            <Eye size={11} className="text-sky-400" />
+            <span>Dock ▼</span>
           </span>
         </button>
       ) : (
-        <div className="pointer-events-auto absolute top-16 right-4 bg-slate-900/90 border border-slate-700/80 rounded-2xl p-3 shadow-xl backdrop-blur-md max-w-[320px] flex flex-col gap-2.5 z-20 animate-in fade-in zoom-in-95 duration-150">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <span className="text-xs font-bold text-amber-300">💰 Coins: {inventory.playerCoins}</span>
+        <div className="pointer-events-auto absolute top-10.5 right-3.5 bg-slate-950/95 border border-slate-700/80 rounded-2xl p-2.5 shadow-2xl backdrop-blur-xl w-72 flex flex-col gap-2 z-30 animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
+            <span className="text-xs font-bold text-amber-300 flex items-center gap-1">💰 {inventory.playerCoins} Coins</span>
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-mono text-emerald-400">
-                🍖 Meat: {inventory.whaleMeat + inventory.sharkMeat}
+              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/50 px-1.5 py-0.2 rounded border border-emerald-800/30">
+                🍖 {inventory.whaleMeat + inventory.sharkMeat}
               </span>
               <button
                 onClick={() => {
                   soundManager.playClick();
                   onSummonWild();
                 }}
-                className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-rose-600 hover:bg-rose-500 text-white shadow transition"
+                className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-xs transition cursor-pointer"
               >
-                Summon Wild ⚔️
+                Summon ⚔️
               </button>
-              {/* Hide Resources Tab Button */}
               <button
                 onClick={() => {
                   soundManager.playClick();
                   toggleResources();
                 }}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition border border-transparent hover:border-slate-700"
-                title="Hide Resource Tab (or press View on Xbox controller)"
+                className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                title="Hide Resource Tab"
               >
-                <EyeOff size={13} />
+                <EyeOff size={12} />
               </button>
             </div>
           </div>
 
-          {/* Resources Grid */}
-          <div className="grid grid-cols-4 gap-1.5 text-center text-[10px] font-mono">
-            <div className="bg-slate-950/60 p-1.5 rounded-lg border border-slate-800 text-slate-300">
-              🪵 Drift: {inventory.driftwood}
+          {/* Core Building Resources */}
+          <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-mono">
+            <div className="bg-slate-900/80 py-1 px-1 rounded-md border border-slate-800 text-slate-300">
+              🪵 {inventory.driftwood}
             </div>
-            <div className="bg-slate-950/60 p-1.5 rounded-lg border border-slate-800 text-rose-300">
-              🪸 Coral: {inventory.coral}
+            <div className="bg-slate-900/80 py-1 px-1 rounded-md border border-slate-800 text-rose-300">
+              🪸 {inventory.coral}
             </div>
-            <div className="bg-slate-950/60 p-1.5 rounded-lg border border-slate-800 text-amber-200">
-              🪨 Stone: {inventory.stone}
+            <div className="bg-slate-900/80 py-1 px-1 rounded-md border border-slate-800 text-amber-200">
+              🪨 {inventory.stone}
             </div>
-            <div className="bg-slate-950/60 p-1.5 rounded-lg border border-slate-800 text-cyan-200">
-              🔩 Iron: {inventory.iron}
+            <div className="bg-slate-900/80 py-1 px-1 rounded-md border border-slate-800 text-cyan-200">
+              🔩 {inventory.iron}
             </div>
           </div>
 
-          {/* Gems & Meat */}
+          {/* Abyssal Gem Nodes */}
           <div className="grid grid-cols-5 gap-1 text-center font-mono text-[9px]">
-            <div className="bg-amber-950/50 p-1 rounded border border-amber-800/40 text-amber-300">
-              Topaz: {inventory.topaz}
+            <div className="bg-amber-950/40 py-0.5 rounded border border-amber-800/30 text-amber-300">
+              Topaz:{inventory.topaz}
             </div>
-            <div className="bg-cyan-950/50 p-1 rounded border border-cyan-800/40 text-cyan-300">
-              Quartz: {inventory.quartz}
+            <div className="bg-cyan-950/40 py-0.5 rounded border border-cyan-800/30 text-cyan-300">
+              Qtz:{inventory.quartz}
             </div>
-            <div className="bg-rose-950/50 p-1 rounded border border-rose-800/40 text-rose-300">
-              Ruby: {inventory.ruby}
+            <div className="bg-rose-950/40 py-0.5 rounded border border-rose-800/30 text-rose-300">
+              Ruby:{inventory.ruby}
             </div>
-            <div className="bg-blue-950/50 p-1 rounded border border-blue-800/40 text-blue-300">
-              Saph: {inventory.sapphire}
+            <div className="bg-blue-950/40 py-0.5 rounded border border-blue-800/30 text-blue-300">
+              Saph:{inventory.sapphire}
             </div>
-            <div className="bg-purple-950/50 p-1 rounded border border-purple-800/40 text-purple-300">
-              Ameth: {inventory.amethyst}
+            <div className="bg-purple-950/40 py-0.5 rounded border border-purple-800/30 text-purple-300">
+              Amth:{inventory.amethyst}
             </div>
           </div>
 
-          {/* Flute Counts */}
-          <div className="flex items-center justify-between text-[11px] bg-slate-950/50 px-2.5 py-1 rounded-lg border border-slate-800 font-mono">
-            <span className="text-slate-400">🎵 Sea Flutes:</span>
+          {/* Stat-Raising Battle & Pod Items */}
+          <div className="bg-slate-900/90 rounded-xl p-1.5 border border-sky-500/30">
+            <div className="text-[9px] uppercase tracking-wider text-sky-300 font-bold mb-1 flex items-center justify-between">
+              <span>⚔️ Stat Enhancers</span>
+              <span className="text-[8px] text-slate-400 font-normal">Level up stats</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1 text-center font-mono text-[9px]">
+              <div className="bg-emerald-950/40 py-1 px-1 rounded border border-emerald-800/40 text-emerald-300">
+                🌿 {inventory.powerKelp || 0} Pow
+              </div>
+              <div className="bg-slate-800/70 py-1 px-1 rounded border border-slate-700 text-slate-200">
+                🛡️ {inventory.ironShell || 0} Def
+              </div>
+              <div className="bg-cyan-950/40 py-1 px-1 rounded border border-cyan-800/40 text-cyan-300">
+                ⚡ {inventory.swiftFin || 0} Spd
+              </div>
+            </div>
+          </div>
+
+          {/* Marine Flora & Ocean Catch */}
+          <div className="grid grid-cols-4 gap-1 text-center font-mono text-[9px]">
+            <div className="bg-slate-900/80 py-0.5 rounded border border-slate-800 text-cyan-300" title="Fresh Fish">
+              🐟 {inventory.fish || 0}
+            </div>
+            <div className="bg-slate-900/80 py-0.5 rounded border border-slate-800 text-sky-200" title="Minnow">
+              🐟 {inventory.minnow || 0}
+            </div>
+            <div className="bg-slate-900/80 py-0.5 rounded border border-slate-800 text-slate-300" title="Silverfish">
+              🪱 {inventory.silverfish || 0}
+            </div>
+            <div className="bg-slate-900/80 py-0.5 rounded border border-slate-800 text-rose-300" title="Shrimp">
+              🦐 {inventory.shrimp || 0}
+            </div>
+          </div>
+
+          {/* Special Foraged Flora & Gifts */}
+          <div className="grid grid-cols-4 gap-1 text-center font-mono text-[9px]">
+            <div className="bg-emerald-950/30 py-0.5 rounded border border-emerald-900/40 text-emerald-300" title="Glow Kelp">
+              💡 {inventory.glowKelp || 0}
+            </div>
+            <div className="bg-pink-950/30 py-0.5 rounded border border-pink-900/40 text-pink-300" title="Ocean Bloom">
+              🌸 {inventory.bloom || 0}
+            </div>
+            <div className="bg-amber-950/30 py-0.5 rounded border border-amber-900/40 text-amber-200" title="Ocean Coral Cake">
+              🎂 {inventory.cake || 0}
+            </div>
+            <div className="bg-purple-950/30 py-0.5 rounded border border-purple-900/40 text-purple-200" title="Mystery Gift">
+              🎁 {inventory.gift || 0}
+            </div>
+          </div>
+
+          {/* Meats & Butchery */}
+          <div className="grid grid-cols-2 gap-1 text-center font-mono text-[9px]">
+            <div className="bg-rose-950/40 py-0.5 rounded border border-rose-900/40 text-rose-300">
+              🥩 Whale Meat: {inventory.whaleMeat || 0}
+            </div>
+            <div className="bg-slate-900/90 py-0.5 rounded border border-cyan-800/40 text-cyan-300">
+              🦈 Shark Meat: {inventory.sharkMeat || 0}
+            </div>
+          </div>
+
+          {/* Quick Craft / Shop CTA Button */}
+          {onOpenCraftingShop && (
+            <button
+              onClick={() => {
+                soundManager.playBubble();
+                onOpenCraftingShop();
+              }}
+              className="w-full py-1.5 px-2 rounded-xl text-[10px] font-bold bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-slate-950 shadow-md transition cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <span>🛍️ Open Seabed Crafting & Ocean Shop →</span>
+            </button>
+          )}
+
+          {/* Flute Counter & Quick Crafting */}
+          <div className="flex items-center justify-between text-[10px] bg-slate-900/80 px-2 py-0.8 rounded-md border border-slate-800 font-mono">
+            <span className="text-slate-400">🎵 Flutes:</span>
             <span className="text-cyan-300 font-bold">
               Std:{inventory.standardFlutes} | Silv:{inventory.silverFlutes} | Gold:{inventory.goldenFlutes}
             </span>
           </div>
 
-          {/* Quick Flute Crafting */}
           <div className="grid grid-cols-3 gap-1 pt-0.5">
             <button
               onClick={() => onCraftFlute('standard')}
               disabled={!canCraftStandard}
-              className={`py-1 rounded text-[10px] font-bold text-center ${
-                canCraftStandard ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-800 text-slate-500'
+              className={`py-1 rounded text-[10px] font-semibold text-center transition ${
+                canCraftStandard ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer' : 'bg-slate-800 text-slate-500'
               }`}
             >
               +Std Flute
@@ -667,17 +1092,17 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <button
               onClick={() => onCraftFlute('silver')}
               disabled={!canCraftSilver}
-              className={`py-1 rounded text-[10px] font-bold text-center ${
-                canCraftSilver ? 'bg-slate-600 hover:bg-slate-500 text-white' : 'bg-slate-800 text-slate-500'
+              className={`py-1 rounded text-[10px] font-semibold text-center transition ${
+                canCraftSilver ? 'bg-slate-600 hover:bg-slate-500 text-white cursor-pointer' : 'bg-slate-800 text-slate-500'
               }`}
             >
-              +Silver Flute
+              +Silv Flute
             </button>
             <button
               onClick={() => onCraftFlute('golden')}
               disabled={!canCraftGolden}
-              className={`py-1 rounded text-[10px] font-bold text-center ${
-                canCraftGolden ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500'
+              className={`py-1 rounded text-[10px] font-semibold text-center transition ${
+                canCraftGolden ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer' : 'bg-slate-800 text-slate-500'
               }`}
             >
               +Gold Flute
@@ -686,20 +1111,20 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
       )}
 
-      {/* Mobile Multi-Touch Virtual Controls Overlay */}
+      {/* Mobile Multi-Touch Virtual Controls Overlay (Smaller, Uniform & Prettier) */}
       {controlScheme === 'minecraft' && (
-        <div className="pointer-events-auto absolute bottom-6 left-6 flex items-end gap-3 select-none">
-          {/* Virtual D-Pad / Joystick */}
-          <div className="bg-slate-900/80 border border-sky-500/40 p-2 rounded-2xl backdrop-blur-md shadow-2xl grid grid-cols-3 gap-1.5 w-36 h-36">
+        <div className="pointer-events-auto absolute bottom-4 left-4 flex items-end gap-2 select-none z-20">
+          {/* Virtual D-Pad / Squircle Joystick */}
+          <div className="bg-slate-950/75 border border-sky-400/25 p-1 rounded-2xl backdrop-blur-md shadow-xl grid grid-cols-3 gap-0.5 w-24 h-24">
             <div />
             <button
               onMouseDown={() => setMobileKeys((k) => ({ ...k, forward: true }))}
               onMouseUp={() => setMobileKeys((k) => ({ ...k, forward: false }))}
               onTouchStart={() => setMobileKeys((k) => ({ ...k, forward: true }))}
               onTouchEnd={() => setMobileKeys((k) => ({ ...k, forward: false }))}
-              className="bg-slate-800 active:bg-sky-600 text-white rounded-xl flex items-center justify-center font-bold text-sm shadow"
+              className="bg-slate-900/90 active:bg-sky-500 border border-slate-700/50 text-white rounded-xl flex items-center justify-center font-bold text-xs shadow transition cursor-pointer"
             >
-              <ArrowUp size={18} />
+              <ArrowUp size={13} />
             </button>
             <div />
 
@@ -708,12 +1133,12 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onMouseUp={() => setMobileKeys((k) => ({ ...k, left: false }))}
               onTouchStart={() => setMobileKeys((k) => ({ ...k, left: true }))}
               onTouchEnd={() => setMobileKeys((k) => ({ ...k, left: false }))}
-              className="bg-slate-800 active:bg-sky-600 text-white rounded-xl flex items-center justify-center font-bold text-sm shadow"
+              className="bg-slate-900/90 active:bg-sky-500 border border-slate-700/50 text-white rounded-xl flex items-center justify-center font-bold text-xs shadow transition cursor-pointer"
             >
-              <ArrowLeft size={18} />
+              <ArrowLeft size={13} />
             </button>
 
-            <div className="flex items-center justify-center text-[10px] font-mono text-slate-400 font-bold">
+            <div className="rounded-lg bg-sky-950/50 border border-sky-500/20 text-[8px] font-mono text-sky-300 font-bold flex items-center justify-center">
               SWIM
             </div>
 
@@ -722,9 +1147,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onMouseUp={() => setMobileKeys((k) => ({ ...k, right: false }))}
               onTouchStart={() => setMobileKeys((k) => ({ ...k, right: true }))}
               onTouchEnd={() => setMobileKeys((k) => ({ ...k, right: false }))}
-              className="bg-slate-800 active:bg-sky-600 text-white rounded-xl flex items-center justify-center font-bold text-sm shadow"
+              className="bg-slate-900/90 active:bg-sky-500 border border-slate-700/50 text-white rounded-xl flex items-center justify-center font-bold text-xs shadow transition cursor-pointer"
             >
-              <ArrowRight size={18} />
+              <ArrowRight size={13} />
             </button>
 
             <div />
@@ -733,23 +1158,23 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onMouseUp={() => setMobileKeys((k) => ({ ...k, back: false }))}
               onTouchStart={() => setMobileKeys((k) => ({ ...k, back: true }))}
               onTouchEnd={() => setMobileKeys((k) => ({ ...k, back: false }))}
-              className="bg-slate-800 active:bg-sky-600 text-white rounded-xl flex items-center justify-center font-bold text-sm shadow"
+              className="bg-slate-900/90 active:bg-sky-500 border border-slate-700/50 text-white rounded-xl flex items-center justify-center font-bold text-xs shadow transition cursor-pointer"
             >
-              <ArrowDown size={18} />
+              <ArrowDown size={13} />
             </button>
             <div />
           </div>
 
-          {/* Up & Down Float Buttons */}
-          <div className="flex flex-col gap-2">
+          {/* Up & Down Float Pillar */}
+          <div className="w-7 h-24 bg-slate-950/75 border border-sky-400/25 rounded-2xl p-0.5 flex flex-col justify-between backdrop-blur-md shadow-xl">
             <button
               onMouseDown={() => setMobileKeys((k) => ({ ...k, up: true }))}
               onMouseUp={() => setMobileKeys((k) => ({ ...k, up: false }))}
               onTouchStart={() => setMobileKeys((k) => ({ ...k, up: true }))}
               onTouchEnd={() => setMobileKeys((k) => ({ ...k, up: false }))}
-              className="w-12 h-12 bg-sky-600/90 active:bg-sky-400 border border-sky-400 text-white rounded-2xl flex flex-col items-center justify-center font-bold text-[10px] shadow-xl backdrop-blur-md"
+              className="h-10.5 w-full bg-sky-600/80 active:bg-sky-400 border border-sky-400 text-white rounded-xl flex flex-col items-center justify-center font-bold text-[8px] shadow transition cursor-pointer"
             >
-              <ArrowUp size={14} />
+              <ArrowUp size={11} />
               <span>UP</span>
             </button>
 
@@ -758,14 +1183,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onMouseUp={() => setMobileKeys((k) => ({ ...k, down: false }))}
               onTouchStart={() => setMobileKeys((k) => ({ ...k, down: true }))}
               onTouchEnd={() => setMobileKeys((k) => ({ ...k, down: false }))}
-              className="w-12 h-12 bg-indigo-600/90 active:bg-indigo-400 border border-indigo-400 text-white rounded-2xl flex flex-col items-center justify-center font-bold text-[10px] shadow-xl backdrop-blur-md"
+              className="h-10.5 w-full bg-indigo-600/80 active:bg-indigo-400 border border-indigo-400 text-white rounded-xl flex flex-col items-center justify-center font-bold text-[8px] shadow transition cursor-pointer"
             >
-              <ArrowDown size={14} />
-              <span>DOWN</span>
+              <ArrowDown size={11} />
+              <span>DN</span>
             </button>
           </div>
         </div>
       )}
+
 
       {/* Floating Toast Notification */}
       {toastMessage && (
@@ -830,21 +1256,152 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
       )}
 
-      {/* Bottom Hint Banner */}
-      <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 bg-slate-900/85 border border-slate-700/80 text-slate-300 text-xs px-4 py-1.5 rounded-full shadow-lg backdrop-blur-xs flex items-center gap-2">
-        <span>💡</span>
-        <span>
-          <strong>{controlScheme === 'minecraft' ? 'Minecraft Controls:' : 'Orbit Controls:'}</strong>{' '}
-          {controlScheme === 'minecraft'
-            ? 'WASD to swim, Space to float up, Shift/C to dive down, drag right side to look!'
-            : 'Click & drag to orbit cove, scroll to zoom.'}
-        </span>
-      </div>
+      {/* Lavish Whale Slacking Off Alert Banner */}
+      {slackingAlert && (
+        <div className="pointer-events-auto absolute top-14 left-1/2 -translate-x-1/2 z-40 bg-gradient-to-r from-amber-950/95 via-purple-950/95 to-amber-950/95 border-2 border-amber-400 text-white rounded-2xl px-4 py-2.5 shadow-2xl shadow-amber-950/90 flex items-center gap-3 animate-bounce max-w-[92vw]">
+          <span className="text-2xl animate-spin">💃</span>
+          <div className="flex flex-col">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs font-black text-amber-300 uppercase tracking-wide">
+                ⚠️ Slacking Off Alert!
+              </span>
+              <span className="text-[10px] bg-amber-500/20 text-amber-200 px-1.5 py-0.5 rounded-full border border-amber-400/40">
+                Lavish Personality
+              </span>
+            </div>
+            <p className="text-xs text-amber-100 font-medium max-w-sm">
+              <strong className="text-white">{slackingAlert.whaleName}</strong> is procrastinating, dancing and spinning around! Chase after them and tap them to get them back to work!
+            </p>
+          </div>
+          {onCatchSlackingWorker && (
+            <button
+              onClick={() => {
+                soundManager.playFanfare();
+                onCatchSlackingWorker(slackingAlert.whaleId);
+              }}
+              className="ml-2 px-3 py-1.5 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-bold text-xs rounded-xl shadow-md transition cursor-pointer shrink-0 flex items-center gap-1"
+            >
+              <span>🏃‍♂️ Tap & Catch!</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Rave Candy Party Sandstorm Frenzy Banner */}
+      {isRaveParty && (
+        <div className="pointer-events-auto absolute top-14 left-1/2 -translate-x-1/2 z-40 bg-gradient-to-r from-pink-900/95 via-purple-900/95 to-amber-900/95 border-2 border-pink-400 text-white rounded-2xl px-5 py-2.5 shadow-2xl shadow-pink-950/90 flex items-center gap-3.5 max-w-[94vw] ring-2 ring-pink-400/50">
+          <span className="text-3xl animate-spin">🍬</span>
+          <div className="flex flex-col">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-black text-pink-300 uppercase tracking-wider flex items-center gap-1">
+                <span>🌈</span>
+                <span>RAVE CANDY DISCO FRENZY!</span>
+              </span>
+              <span className="text-[10px] bg-pink-500/30 text-pink-200 px-2 py-0.5 rounded-full border border-pink-400/50 font-mono font-bold">
+                Darude - Sandstorm 136 BPM
+              </span>
+              {typeof raveSecondsLeft === 'number' && (
+                <span className="text-[10px] bg-amber-500/30 text-amber-200 px-2 py-0.5 rounded-full border border-amber-400/50 font-mono font-bold">
+                  ⏱️ {Math.floor(raveSecondsLeft / 60)}:{(raveSecondsLeft % 60).toString().padStart(2, '0')} Left
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-pink-100 font-medium">
+              Whales paused their work and are spinning rapidly & erratically in the disco strobes!
+              {typeof raveFrenzyCoinsEarned === 'number' && raveFrenzyCoinsEarned > 0 && (
+                <span className="text-amber-300 font-bold ml-1.5 font-mono">
+                  🪙 +{raveFrenzyCoinsEarned} Frenzy Coins Showered!
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Dynamic 3D Socio-Economic Whale Speech Bubbles */}
+      {whaleSpeechBubbles && whaleSpeechBubbles.map((bubble) => {
+        const clampedX = Math.max(140, Math.min(window.innerWidth - 140, bubble.screenPos.x));
+        const clampedY = Math.max(100, Math.min(window.innerHeight - 90, bubble.screenPos.y - 35));
+
+        const isSlang = bubble.dialect === 'slang';
+        const isUppity = bubble.dialect === 'uppity';
+
+        const bubbleBorder = isSlang
+          ? 'border-amber-400 text-amber-100 shadow-amber-950/80 after:border-t-amber-400'
+          : isUppity
+          ? 'border-purple-400 text-amber-50 shadow-purple-950/80 after:border-t-purple-400'
+          : 'border-cyan-400 text-cyan-100 shadow-cyan-950/80 after:border-t-cyan-400';
+
+        const bubbleBg = isUppity ? 'bg-purple-950/95' : 'bg-slate-950/95';
+
+        const tagText = isSlang
+          ? '🔥 Street Slang / AAVE'
+          : isUppity
+          ? '👑 High Society / Ph.D'
+          : '🌊 Ocean Citizen';
+
+        const tagColor = isSlang
+          ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+          : isUppity
+          ? 'bg-purple-500/30 text-purple-200 border-purple-400/40'
+          : 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40';
+
+        return (
+          <div
+            key={bubble.id}
+            className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-full ${bubbleBg} border-2 ${bubbleBorder} rounded-2xl p-3 shadow-2xl w-64 text-left flex flex-col gap-1.5 animate-pop-bubble z-30 after:content-[''] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-8 after:border-transparent`}
+            style={{
+              left: `${clampedX}px`,
+              top: `${clampedY}px`,
+            }}
+          >
+            <div className="flex justify-between items-center gap-1">
+              <div className="flex items-center gap-1.5 truncate">
+                <span className="text-xs font-bold text-white truncate">
+                  🐋 {bubble.whaleName}
+                </span>
+                {bubble.targetName && (
+                  <span className="text-[10px] text-slate-400 truncate">
+                    💬 to {bubble.targetName}
+                  </span>
+                )}
+              </div>
+              <button
+                onClick={() => onDismissWhaleBubble?.(bubble.id)}
+                className="text-slate-400 hover:text-white text-xs px-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <span className={`self-start text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${tagColor}`}>
+              {tagText}
+            </span>
+
+            <p className="text-[11px] leading-relaxed italic">
+              "{bubble.text}"
+            </p>
+          </div>
+        );
+      })}
+
+      {/* Bottom Hint Banner (Compact & Sleek) */}
+      {!gamepadState.connected && (
+        <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 bg-slate-950/75 border border-slate-800/80 text-slate-400 text-[10px] px-3 py-0.5 rounded-full shadow-lg backdrop-blur-xs flex items-center gap-1.5 max-w-[80vw] truncate z-10">
+          <span>💡</span>
+          <span className="truncate">
+            <strong className="text-sky-300">{controlScheme === 'minecraft' ? 'WASD Swim:' : 'Orbit Camera:'}</strong>{' '}
+            {controlScheme === 'minecraft'
+              ? 'WASD to swim, Space float up, Shift dive down, click animals to pet/feed!'
+              : 'Click & drag to orbit cove, scroll to zoom, click animals to interact.'}
+          </span>
+        </div>
+      )}
 
       {/* Settings Modal */}
       {isSettingsOpen && (
         <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-slate-900/95 border-2 border-sky-400 rounded-3xl p-6 text-white shadow-2xl shadow-sky-950/80">
+          <div className="w-full max-w-md bg-slate-900/95 border-2 border-sky-400 rounded-3xl p-6 text-white shadow-2xl shadow-sky-950/80 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-700 pb-3 mb-4">
               <div className="flex items-center gap-2">
                 <Settings className="text-sky-400" size={20} />
@@ -859,6 +1416,71 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </div>
 
             <div className="space-y-4">
+              {/* Swim Speed Slider */}
+              <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-semibold text-slate-200 flex items-center gap-1.5">
+                    <span>⚡</span> 3D Swimming & Cruise Speed
+                  </span>
+                  <span className="font-mono text-cyan-300 font-bold bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-800/40">
+                    {swimSpeed.toFixed(1)}x
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0.2"
+                  max="2.5"
+                  step="0.1"
+                  value={swimSpeed}
+                  onChange={(e) => onSpeedChange(parseFloat(e.target.value))}
+                  className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+                />
+                <div className="flex justify-between text-[10px] text-slate-500 font-mono">
+                  <span>0.2x (Tranquil)</span>
+                  <span>1.0x (Standard)</span>
+                  <span>2.5x (Speedboat)</span>
+                </div>
+              </div>
+
+              {/* Camera View Mode */}
+              <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+                <label className="block text-xs font-semibold text-slate-200">
+                  📷 Camera View Mode:
+                </label>
+                <div className="grid grid-cols-3 gap-1.5 text-xs">
+                  <button
+                    onClick={() => onCameraModeChange('free')}
+                    className={`py-2 px-1 rounded-xl border text-center transition font-semibold ${
+                      cameraMode === 'free'
+                        ? 'bg-sky-600/40 border-sky-400 text-white shadow'
+                        : 'bg-slate-850 border-slate-800 text-slate-400 hover:bg-slate-800'
+                    }`}
+                  >
+                    Free Swim
+                  </button>
+                  <button
+                    onClick={() => onCameraModeChange('follow')}
+                    className={`py-2 px-1 rounded-xl border text-center transition font-semibold ${
+                      cameraMode === 'follow'
+                        ? 'bg-sky-600/40 border-sky-400 text-white shadow'
+                        : 'bg-slate-850 border-slate-800 text-slate-400 hover:bg-slate-800'
+                    }`}
+                  >
+                    Follow Companion
+                  </button>
+                  <button
+                    onClick={() => onCameraModeChange('panoramic')}
+                    className={`py-2 px-1 rounded-xl border text-center transition font-semibold ${
+                      cameraMode === 'panoramic'
+                        ? 'bg-sky-600/40 border-sky-400 text-white shadow'
+                        : 'bg-slate-850 border-slate-800 text-slate-400 hover:bg-slate-800'
+                    }`}
+                  >
+                    Panoramic
+                  </button>
+                </div>
+              </div>
+
               {/* Control Scheme Selector */}
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-2">
@@ -1200,6 +1822,41 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   </button>
                 </div>
 
+                {/* Custom MP3 Audio Studio & BGM Uploader */}
+                <div className="bg-gradient-to-r from-purple-950/70 via-slate-900 to-indigo-950/70 border border-purple-500/50 rounded-2xl p-3.5 space-y-2 shadow-md">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center text-lg border border-purple-500/30 shrink-0">
+                        🎵
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-purple-200">Custom MP3 Audio Studio</span>
+                          <span className="text-[9px] bg-purple-950 text-purple-300 border border-purple-500/40 px-1.5 py-0.2 rounded font-mono font-bold">
+                            MP3 Uploader
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                          Upload custom MP3 tracks for Background Music, Rave Candy, Jail Siren & Court Gavel!
+                        </p>
+                      </div>
+                    </div>
+
+                    {onOpenAudioStudio && (
+                      <button
+                        onClick={() => {
+                          closeSettings();
+                          onOpenAudioStudio();
+                        }}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white transition cursor-pointer shadow flex items-center gap-1 shrink-0"
+                      >
+                        <span>Open Studio</span>
+                        <span>➔</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Compass size={16} className="text-sky-400" />
@@ -1242,158 +1899,67 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   </button>
                 </div>
 
-                {/* Whale Game Audio Controller & Organic AI Section */}
-                <div className="bg-slate-950/90 border border-purple-500/40 rounded-2xl p-3.5 space-y-3 shadow-lg">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-purple-500/20 text-purple-300 flex items-center justify-center font-bold text-sm">
-                        🐋
+                {/* Whale Call & Response Controller Quick Link Card */}
+                <div className="bg-slate-950/90 border border-purple-500/40 rounded-2xl p-3.5 flex items-center justify-between shadow-lg">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center font-bold text-sm">
+                      🐋
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-purple-200">Whale Call & Response</span>
+                        <span className="text-[9px] bg-purple-950 text-purple-300 border border-purple-500/40 px-1.5 py-0.2 rounded font-mono">
+                          Dedicated Interface
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-slate-400">
+                        Moved to its own interface for fast, easy access on Chromebooks!
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      soundManager.playClick();
+                      closeSettings();
+                      onOpenCallResponse?.();
+                    }}
+                    className="px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold transition shadow whitespace-nowrap active:scale-95 cursor-pointer"
+                  >
+                    Open Tab 🐋
+                  </button>
+                </div>
+
+                {/* Save Files, Load States & Blank Slate Map Card */}
+                {onOpenSaveManager && (
+                  <div className="bg-slate-950/90 border border-sky-500/40 rounded-2xl p-3.5 flex items-center justify-between shadow-lg">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center font-bold text-sm">
+                        💾
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-purple-300">Organic Audio Controller</span>
-                          <span className="text-[10px] bg-purple-950 text-purple-300 border border-purple-500/40 px-1.5 py-0.5 rounded-md font-mono">
-                            v1.0.0
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-sky-200">Save States & Blank Slate</span>
+                          <span className="text-[9px] bg-sky-950 text-sky-300 border border-sky-500/40 px-1.5 py-0.2 rounded font-mono">
+                            5 Slots & JSON
                           </span>
                         </div>
                         <p className="text-[10px] text-slate-400">
-                          Runs in background when mic is on. Slices & pitch-shifts organic cries when you whistle or speak!
+                          Store 5 save slots, export/import JSON files, or wipe map to an empty seabed.
                         </p>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full ${isMicListening ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'}`}
-                        title={isMicListening ? 'Mic Active' : 'Mic Inactive'}
-                      />
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full ${aiState === 'busy' ? 'bg-amber-400' : aiState === 'idle' ? 'bg-sky-400' : 'bg-slate-600'}`}
-                        title={`AI Loop: ${aiState}`}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Toggle Controller Switch */}
-                  <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
-                    <div>
-                      <span className="text-xs font-semibold text-slate-200">Controller State</span>
-                      <p className="text-[10px] text-slate-400">
-                        {isOrganicEnabled ? 'Active: Running in background' : 'Inactive: Native audio only'}
-                      </p>
-                    </div>
                     <button
-                      onClick={async () => {
+                      onClick={() => {
                         soundManager.playClick();
-                        const next = !isOrganicEnabled;
-                        await organicAudioController.setEnabled(next);
+                        closeSettings();
+                        onOpenSaveManager();
                       }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                        isOrganicEnabled
-                          ? 'bg-purple-600 text-white shadow-md shadow-purple-950'
-                          : 'bg-slate-800 text-slate-400 hover:text-white'
-                      }`}
+                      className="px-3 py-1.5 bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-500 hover:to-cyan-500 text-white rounded-xl text-xs font-bold transition shadow whitespace-nowrap active:scale-95 cursor-pointer"
                     >
-                      {isOrganicEnabled ? 'ACTIVE (ON)' : 'TURN ON'}
+                      Open Saves 💾
                     </button>
                   </div>
-
-                  {/* Audio File Loader */}
-                  <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 rounded-xl p-2.5">
-                    <div>
-                      <span className="text-xs font-semibold text-slate-200">Organic Cry Sample</span>
-                      <p className="text-[10px] text-slate-400 truncate max-w-[190px]">
-                        {organicFileName || 'Default Harmonic Orca Cry'}
-                      </p>
-                    </div>
-
-                    <label className="cursor-pointer bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-xs font-semibold px-2.5 py-1.5 rounded-xl transition flex items-center gap-1">
-                      <Upload size={12} />
-                      <span>Upload (.MP3/.WAV)</span>
-                      <input
-                        type="file"
-                        accept="audio/*,.mp3,.wav"
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            await organicAudioController.loadAudioFile(file);
-                            soundManager.playCatchSuccess();
-                          }
-                        }}
-                      />
-                    </label>
-                  </div>
-
-                  {/* Triggers Bar */}
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <button
-                      onClick={() => {
-                        organicAudioController.triggerCry('respond');
-                      }}
-                      className="bg-purple-950/80 hover:bg-purple-900 border border-purple-500/40 text-purple-200 text-[10px] py-1.5 px-2 rounded-lg font-semibold transition cursor-pointer"
-                      title="Simulate speech or whistle response (2.0x - 2.8x pitch)"
-                    >
-                      🗣️ Test Respond
-                    </button>
-                    <button
-                      onClick={() => {
-                        organicAudioController.triggerCry('idle');
-                      }}
-                      className="bg-sky-950/80 hover:bg-sky-900 border border-sky-500/40 text-sky-200 text-[10px] py-1.5 px-2 rounded-lg font-semibold transition cursor-pointer"
-                      title="Simulate ambient idle cry (1.5x - 2.0x pitch)"
-                    >
-                      🌊 Test Idle Cry
-                    </button>
-                    <button
-                      onClick={() => {
-                        organicAudioController.triggerCry('battle');
-                      }}
-                      className="bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-[10px] py-1.5 px-2 rounded-lg font-semibold transition cursor-pointer"
-                      title="Simulate battle cry (1.2x - 1.5x pitch)"
-                    >
-                      ⚔️ Test Battle
-                    </button>
-                  </div>
-
-                  {/* Diagnostic Console Toggle */}
-                  <div className="pt-1">
-                    <button
-                      onClick={() => setShowConsole((prev) => !prev)}
-                      className="w-full flex items-center justify-between text-[11px] text-slate-400 hover:text-slate-200 py-1 px-1.5 rounded-md hover:bg-slate-900/60 transition cursor-pointer"
-                    >
-                      <span className="flex items-center gap-1.5 font-mono">
-                        <Terminal size={12} className="text-purple-400" />
-                        <span>Diagnostic Console ({organicLogs.length} events)</span>
-                      </span>
-                      <span>{showConsole ? '▲ Hide' : '▼ Show'}</span>
-                    </button>
-
-                    {showConsole && (
-                      <div className="mt-2 bg-[#010409] border border-gray-800 rounded-lg p-2.5 max-h-36 overflow-y-auto font-mono text-[10px] space-y-1 select-text">
-                        {organicLogs.map((log) => {
-                          const typeClass =
-                            log.type === 'system'
-                              ? 'text-sky-400 border-l-2 border-sky-400 pl-1.5'
-                              : log.type === 'audio'
-                              ? 'text-emerald-400 border-l-2 border-emerald-400 pl-1.5'
-                              : log.type === 'ai'
-                              ? 'text-purple-300 border-l-2 border-purple-400 pl-1.5'
-                              : log.type === 'mic'
-                              ? 'text-rose-400 border-l-2 border-rose-400 pl-1.5'
-                              : log.type === 'warn'
-                              ? 'text-amber-400 border-l-2 border-amber-400 pl-1.5'
-                              : 'text-slate-400 border-l-2 border-transparent pl-1.5';
-                          return (
-                            <div key={log.id} className={typeClass}>
-                              <span className="opacity-60">[{log.timestamp}]</span> {log.message}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Close Button */}
@@ -1492,76 +2058,45 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
       )}
 
-      {/* Xbox Controller On-Screen Quick Prompts Bar */}
+      {/* Xbox Controller Bar: Only show full prompts if controller is actually connected! */}
       {gamepadConfig.controllerMode && (
-        <div
-          className={`pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3.5 py-1.5 rounded-full shadow-2xl backdrop-blur-md text-[10px] font-mono z-30 select-none overflow-x-auto max-w-[96vw] border transition-all ${
-            gamepadState.connected
-              ? 'bg-slate-950/90 border-emerald-500/50 text-slate-200 ring-1 ring-emerald-500/20'
-              : 'bg-slate-950/70 border-slate-800 text-slate-400'
-          }`}
-        >
-          <span className="flex items-center gap-1 font-bold text-emerald-400 whitespace-nowrap">
-            <Gamepad2 size={13} />
-            <span>{gamepadState.connected ? 'Xbox Connected' : 'Xbox Mode'}</span>
-          </span>
-          {onOpenXboxTutorial && (
-            <button
-              onClick={() => {
-                soundManager.playClick();
-                onOpenXboxTutorial();
-              }}
-              className="px-2 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-500/60 text-emerald-300 font-bold hover:bg-emerald-900 transition flex items-center gap-1"
-              title="Open step-by-step Xbox tutorial"
-            >
-              <span>🎮 Tutorial</span>
-            </button>
-          )}
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1 text-slate-300 whitespace-nowrap">
-            <span className="px-1.5 py-0.2 bg-slate-800 border border-slate-700 rounded text-[9px] font-bold text-sky-300">
-              LS
-            </span>{' '}
-            Move
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1 text-slate-300 whitespace-nowrap">
-            <span className="px-1.5 py-0.2 bg-slate-800 border border-slate-700 rounded text-[9px] font-bold text-sky-300">
-              RS
-            </span>{' '}
-            Look
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1 text-emerald-300 font-bold whitespace-nowrap">
-            <span className="px-1.5 py-0.2 bg-emerald-950 border border-emerald-500/50 rounded text-[9px]">RT</span> Call
-            Whale 🐋
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1 text-cyan-300 whitespace-nowrap">
-            <span className="px-1.5 py-0.2 bg-slate-800 border border-slate-700 rounded text-[9px]">LT</span> Dive
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1 text-green-300 whitespace-nowrap">
-            <span className="px-1.5 py-0.2 bg-green-950 border border-green-500/50 rounded text-[9px]">A</span> Up / Pet
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1 text-pink-300 whitespace-nowrap">
-            <span className="px-1.5 py-0.2 bg-pink-950 border border-pink-500/50 rounded text-[9px]">X</span> Screen Call
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1 text-indigo-300 whitespace-nowrap">
-            <span className="px-1.5 py-0.2 bg-slate-800 border border-slate-700 rounded text-[9px]">LB/RB</span> Tabs
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1 text-amber-300 whitespace-nowrap">
-            <span className="px-1.5 py-0.2 bg-amber-950 border border-amber-500/50 rounded text-[9px]">View</span>{' '}
-            {isResourcesHidden ? 'Show Res' : 'Hide Res'}
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1 text-rose-300 whitespace-nowrap">
-            <span className="px-1.5 py-0.2 bg-rose-950 border border-rose-500/50 rounded text-[9px]">B</span> Back
-          </span>
-        </div>
+        gamepadState.connected ? (
+          <div
+            className="pointer-events-auto absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1 rounded-full shadow-2xl backdrop-blur-md text-[10px] font-mono z-30 select-none bg-slate-950/90 border border-emerald-500/50 text-slate-200 ring-1 ring-emerald-500/20"
+          >
+            <span className="flex items-center gap-1 font-bold text-emerald-400 whitespace-nowrap">
+              <Gamepad2 size={12} />
+              <span>Xbox</span>
+            </span>
+            <span className="text-slate-600">•</span>
+            <span className="text-slate-300">LS Move</span>
+            <span className="text-slate-600">•</span>
+            <span className="text-slate-300">RS Look</span>
+            <span className="text-slate-600">•</span>
+            <span className="text-emerald-300 font-bold">RT Call 🐋</span>
+            <span className="text-slate-600">•</span>
+            <span className="text-green-300">A Up/Pet</span>
+            <span className="text-slate-600">•</span>
+            <span className="text-pink-300">X Call</span>
+            <span className="text-slate-600">•</span>
+            <span className="text-indigo-300">LB/RB Tabs</span>
+            <span className="text-slate-600">•</span>
+            <span className="text-rose-300">B Back</span>
+          </div>
+        ) : (
+          /* Subtle mini chip in bottom-right so it never clutters or overlaps touch controls */
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              onOpenXboxTutorial?.();
+            }}
+            className="pointer-events-auto absolute bottom-2.5 right-3.5 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/65 hover:bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-400 hover:text-emerald-300 transition cursor-pointer backdrop-blur-xs z-20"
+            title="Xbox Controller Guide & Setup"
+          >
+            <Gamepad2 size={11} className="text-emerald-400" />
+            <span>Xbox Guide</span>
+          </button>
+        )
       )}
     </div>
   );

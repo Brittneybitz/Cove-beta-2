@@ -7,25 +7,54 @@ import {
   createSharkRig,
   createDolphinRig,
   createMantaRig,
+  createHumpbackRig,
+  createBelugaRig,
+  createBlueWhaleRig,
+  createNarwhalRig,
+  createTurtleRig,
   createFishMesh,
   createKelpCluster,
   createGemNode,
   createShellHouseMesh,
   createMemorialShrine,
+  createCoralReefMesh,
+  createShipwreckMesh,
+  createNameplate,
   CreatureRig,
 } from './models';
 import {
   buildRigFromCustomModel,
+  createCustomHouseMesh,
+  createCustomWorldMesh,
+  createCustomFishMesh,
   loadGLTFUrl,
   parseGLTFBuffer,
   loadTextureFromBuffer,
   loadTextureFromBase64,
 } from './customModelLoader';
 import { CustomModelConfig, ModelTarget } from '../services/customModelStorage';
-import { CameraViewMode, WildCreatureData, TimeOfDay, ShellHouse, RarityTier, PersonalityType, BattleState, ControlScheme } from '../types/game';
+import {
+  CameraViewMode,
+  WildCreatureData,
+  TimeOfDay,
+  ShellHouse,
+  RarityTier,
+  PersonalityType,
+  BattleState,
+  ControlScheme,
+  PlacedWorldItem,
+  PlacedObjectType,
+  CaughtCreature,
+} from '../types/game';
+import { TYCOON_PROFESSIONS } from '../services/tycoonManager';
 import { soundManager } from '../audio/soundManager';
 import { gamepadService } from '../services/gamepadService';
 import sandFloorTextureUrl from '../assets/images/ocean_sand_floor_1792785960422.jpg';
+import {
+  WhaleSpeechBubbleData,
+  generateWhaleDialogue,
+  getWhaleDialect,
+} from '../services/whaleDialogueManager';
 
 interface OceanSceneProps {
   swimSpeed: number;
@@ -51,6 +80,25 @@ interface OceanSceneProps {
   onPetOreo?: () => void;
   showNameplates?: boolean;
   onPlayerBattleScreenPosChange?: (pos: { x: number; y: number } | null) => void;
+  // World Architect & Seabed Snap-Placing Props
+  worldItems?: PlacedWorldItem[];
+  onPlaceWorldItem?: (item: PlacedWorldItem) => void;
+  onRemoveWorldItem?: (id: string) => void;
+  isArchitectMode?: boolean;
+  architectItemType?: PlacedObjectType;
+  architectGemType?: 'topaz' | 'quartz' | 'ruby' | 'sapphire' | 'amethyst';
+  architectRotationDeg?: number;
+  isArchitectRemoveMode?: boolean;
+  isArchitectSnapEnabled?: boolean;
+  // Tycoon Overworld Workers
+  roster?: CaughtCreature[];
+  onSelectWorker?: (creatureId: string, screenPos: { x: number; y: number }) => void;
+  workerCareTrigger?: { creatureId: string; type: 'pet' | 'feed'; timestamp: number } | null;
+  // Shell House 3D Interior Room
+  onOpenHouseInterior?: (houseId: string) => void;
+  // Socio-Economic Whale Dialogue & Lavish Slacking
+  onWhaleSpeak?: (bubble: WhaleSpeechBubbleData) => void;
+  onCatchSlackingWorker?: (creatureId: string) => void;
 }
 
 export const OceanScene: React.FC<OceanSceneProps> = ({
@@ -77,6 +125,21 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
   onPetOreo,
   showNameplates = true,
   onPlayerBattleScreenPosChange,
+  worldItems = [],
+  onPlaceWorldItem,
+  onRemoveWorldItem,
+  isArchitectMode = false,
+  architectItemType = 'house',
+  architectGemType = 'topaz',
+  architectRotationDeg = 0,
+  isArchitectRemoveMode = false,
+  isArchitectSnapEnabled = true,
+  roster = [],
+  onSelectWorker,
+  workerCareTrigger = null,
+  onOpenHouseInterior,
+  onWhaleSpeak,
+  onCatchSlackingWorker,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const parsedSceneCache = useRef<Record<string, THREE.Group>>({});
@@ -106,6 +169,20 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     onPetOreo,
     showNameplates,
     onPlayerBattleScreenPosChange,
+    worldItems,
+    onPlaceWorldItem,
+    onRemoveWorldItem,
+    isArchitectMode,
+    architectItemType,
+    architectGemType,
+    architectRotationDeg,
+    isArchitectRemoveMode,
+    isArchitectSnapEnabled,
+    roster,
+    onSelectWorker,
+    workerCareTrigger,
+    onWhaleSpeak,
+    onCatchSlackingWorker,
   });
 
   useEffect(() => {
@@ -132,6 +209,20 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       onPetOreo,
       showNameplates,
       onPlayerBattleScreenPosChange,
+      worldItems,
+      onPlaceWorldItem,
+      onRemoveWorldItem,
+      isArchitectMode,
+      architectItemType,
+      architectGemType,
+      architectRotationDeg,
+      isArchitectRemoveMode,
+      isArchitectSnapEnabled,
+      roster,
+      onSelectWorker,
+      workerCareTrigger,
+      onWhaleSpeak,
+      onCatchSlackingWorker,
     };
   }, [
     swimSpeed,
@@ -156,12 +247,29 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     onPetOreo,
     showNameplates,
     onPlayerBattleScreenPosChange,
+    worldItems,
+    onPlaceWorldItem,
+    onRemoveWorldItem,
+    isArchitectMode,
+    architectItemType,
+    architectGemType,
+    architectRotationDeg,
+    isArchitectRemoveMode,
+    isArchitectSnapEnabled,
+    roster,
+    onSelectWorker,
+    workerCareTrigger,
+    onWhaleSpeak,
+    onCatchSlackingWorker,
   ]);
 
   const sceneActionsRef = useRef<{
-    spawnWildCreature: (forcedType?: 'shark' | 'dolphin' | 'hammerhead' | 'manta') => void;
+    spawnWildCreature: (forcedType?: 'shark' | 'dolphin' | 'hammerhead' | 'manta' | 'humpback' | 'beluga' | 'blueWhale' | 'narwhal' | 'turtle') => void;
     rebuildRigs: () => void;
     syncHouses: () => void;
+    syncWorldItems: () => void;
+    syncFish: () => void;
+    updateSandFloorMaterial: () => void;
   } | null>(null);
 
   // Parse and cache any newly updated custom models and skin textures
@@ -257,6 +365,10 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
 
       if (changed && sceneActionsRef.current && !cancelled) {
         sceneActionsRef.current.rebuildRigs();
+        sceneActionsRef.current.syncHouses();
+        sceneActionsRef.current.syncWorldItems();
+        sceneActionsRef.current.syncFish();
+        sceneActionsRef.current.updateSandFloorMaterial();
       }
     };
 
@@ -273,6 +385,13 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       sceneActionsRef.current.syncHouses();
     }
   }, [houses]);
+
+  // Sync world items when list updates
+  useEffect(() => {
+    if (sceneActionsRef.current) {
+      sceneActionsRef.current.syncWorldItems();
+    }
+  }, [worldItems]);
 
   // Trigger manual spawn when wildEncounterTrigger changes
   useEffect(() => {
@@ -406,7 +525,69 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.y = -6.0;
     floorMesh.receiveShadow = !isSoftwareGl;
+    floorMesh.userData = { isFloor: true };
     scene.add(floorMesh);
+
+    const updateSandFloorMaterial = () => {
+      const sandConfig = propsRef.current.customModels?.['sandFloor'];
+      const customSandTexture = parsedTextureCache.current['sandFloor'];
+
+      if (customSandTexture) {
+        floorMat.map = customSandTexture;
+        floorMat.bumpMap = customSandTexture;
+        customSandTexture.wrapS = THREE.RepeatWrapping;
+        customSandTexture.wrapT = THREE.RepeatWrapping;
+        const rep = sandConfig?.scale || 10;
+        customSandTexture.repeat.set(rep, rep);
+        customSandTexture.colorSpace = THREE.SRGBColorSpace;
+        floorMat.color.setHex(0xffffff);
+        floorMat.needsUpdate = true;
+      } else {
+        floorMat.map = sandTexture;
+        floorMat.bumpMap = sandTexture;
+        const rep = sandConfig?.scale || 10;
+        sandTexture.repeat.set(rep, rep);
+        const presetIdx = sandConfig?.rotationY || 0;
+        if (presetIdx === 1) floorMat.color.setHex(0x334155);
+        else if (presetIdx === 2) floorMat.color.setHex(0x38bdf8);
+        else if (presetIdx === 3) floorMat.color.setHex(0xf472b6);
+        else floorMat.color.setHex(0xffffff);
+        floorMat.needsUpdate = true;
+      }
+    };
+    updateSandFloorMaterial();
+
+    // Seabed Snap Grid Helper (shown in World Architect mode)
+    const seabedGrid = new THREE.GridHelper(130, 32, 0x38bdf8, 0x0284c7);
+    seabedGrid.position.y = -5.92;
+    seabedGrid.visible = false;
+    scene.add(seabedGrid);
+
+    // Holographic Ghost Placement Preview Group
+    const ghostGroup = new THREE.Group();
+    const ghostRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.2, 1.45, 24),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+    ghostRing.rotation.x = -Math.PI / 2;
+    ghostRing.position.y = 0.05;
+    ghostGroup.add(ghostRing);
+
+    const ghostBox = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 2.0, 2.4),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.5,
+        transparent: true,
+        opacity: 0.35,
+        wireframe: true,
+      })
+    );
+    ghostBox.position.y = 1.0;
+    ghostGroup.add(ghostBox);
+    ghostGroup.visible = false;
+    scene.add(ghostGroup);
 
     // Water Surface Ceiling
     const surfaceGeo = new THREE.PlaneGeometry(130, 130);
@@ -423,73 +604,193 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     surfaceMesh.position.y = 12.0;
     scene.add(surfaceMesh);
 
-    // 4. Kelp Forests
+    // Floating Preset Shapes (for mid-depth snapping from UI tabs)
+    const floatingShapesGroup = new THREE.Group();
+    scene.add(floatingShapesGroup);
+
+    interface FloatingShapeDef {
+      id: string;
+      name: string;
+      x: number;
+      y: number;
+      z: number;
+      radius: number;
+      color: number;
+      emissive: number;
+      snapElevation: number;
+    }
+
+    const FLOATING_PRESET_SHAPES: FloatingShapeDef[] = [
+      {
+        id: 'floating-coral-atoll',
+        name: 'Azure Coral Platform',
+        x: -14,
+        y: 1.2,
+        z: -6,
+        radius: 3.5,
+        color: 0x0284c7,
+        emissive: 0x0369a1,
+        snapElevation: 1.5,
+      },
+      {
+        id: 'floating-crystal-shelf',
+        name: 'Luminescent Crystal Shelf',
+        x: 14,
+        y: 2.2,
+        z: -10,
+        radius: 3.8,
+        color: 0x8b5cf6,
+        emissive: 0x6d28d9,
+        snapElevation: 2.5,
+      },
+      {
+        id: 'floating-shipwreck-lookout',
+        name: 'Sunken Galleon Lookout Platform',
+        x: -6,
+        y: 2.8,
+        z: 14,
+        radius: 4.0,
+        color: 0xd97706,
+        emissive: 0xb45309,
+        snapElevation: 3.1,
+      },
+    ];
+
+    const floatingShapeMeshes: THREE.Mesh[] = [];
+
+    FLOATING_PRESET_SHAPES.forEach((shape) => {
+      const platformGroup = new THREE.Group();
+      platformGroup.position.set(shape.x, shape.y, shape.z);
+
+      // Glowing disc platform
+      const discGeo = new THREE.CylinderGeometry(shape.radius, shape.radius * 0.9, 0.4, 24);
+      const discMat = new THREE.MeshStandardMaterial({
+        color: shape.color,
+        emissive: shape.emissive,
+        emissiveIntensity: 0.5,
+        roughness: 0.3,
+        metalness: 0.2,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const discMesh = new THREE.Mesh(discGeo, discMat);
+      discMesh.userData = {
+        isFloatingShape: true,
+        shapeId: shape.id,
+        shapeName: shape.name,
+        snapElevation: shape.snapElevation,
+      };
+      platformGroup.add(discMesh);
+      floatingShapeMeshes.push(discMesh);
+
+      // Glowing border ring
+      const ringGeo = new THREE.RingGeometry(shape.radius - 0.2, shape.radius + 0.15, 32);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.y = 0.21;
+      platformGroup.add(ringMesh);
+
+      // Hanging anchor tether chain down to seabed
+      const chainGeo = new THREE.CylinderGeometry(0.06, 0.06, shape.y + 5.8, 8);
+      const chainMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8, roughness: 0.4 });
+      const chainMesh = new THREE.Mesh(chainGeo, chainMat);
+      chainMesh.position.y = -(shape.y + 5.8) / 2;
+      platformGroup.add(chainMesh);
+
+      floatingShapesGroup.add(platformGroup);
+    });
+
+    // 4. Unified Seabed World Items Group (Houses, Kelp, Coral, Memorial, Shipwreck, Gems)
+    const worldObjectsGroup = new THREE.Group();
+    scene.add(worldObjectsGroup);
+
     const kelpClusters: {
       group: THREE.Group;
       stalks: { mesh: THREE.Mesh; initialRotation: number }[];
     }[] = [];
 
-    const kelpPositions = [
-      { x: -18, z: -12, height: 7 },
-      { x: 19, z: -15, height: 8 },
-      { x: -14, z: 16, height: 6 },
-      { x: 17, z: 14, height: 7 },
-      { x: 0, z: -22, height: 9 },
-    ];
-
-    kelpPositions.forEach((posConfig) => {
-      const cluster = createKelpCluster(posConfig.x, posConfig.z, posConfig.height);
-      scene.add(cluster.group);
-      kelpClusters.push(cluster);
-    });
-
-    // 5. Gem Nodes on Seabed
-    const gemTypes: ('topaz' | 'quartz' | 'ruby' | 'sapphire' | 'amethyst')[] = [
-      'topaz',
-      'quartz',
-      'ruby',
-      'sapphire',
-      'amethyst',
-    ];
-    const gemNodesGroup = new THREE.Group();
-    scene.add(gemNodesGroup);
-
-    const gemPositions = [
-      { x: -11, z: 6, type: 'topaz' as const },
-      { x: 9, z: -8, type: 'quartz' as const },
-      { x: 14, z: 8, type: 'ruby' as const },
-      { x: -7, z: -14, type: 'sapphire' as const },
-      { x: 5, z: 12, type: 'amethyst' as const },
-    ];
-
-    gemPositions.forEach((gp) => {
-      const node = createGemNode(gp.type);
-      node.position.set(gp.x, -5.8, gp.z);
-      gemNodesGroup.add(node);
-    });
-
-    // 6. The Memorial Shrine
-    const memorial = createMemorialShrine();
-    memorial.position.set(-24, -5.8, -4);
-    scene.add(memorial);
-
-    // 7. Shell Houses Group (Snap-Grid)
-    const housesGroup = new THREE.Group();
-    scene.add(housesGroup);
-
-    const syncHouses = () => {
-      while (housesGroup.children.length > 0) {
-        housesGroup.remove(housesGroup.children[0]);
+    const syncWorldItems = () => {
+      while (worldObjectsGroup.children.length > 0) {
+        worldObjectsGroup.remove(worldObjectsGroup.children[0]);
       }
-      propsRef.current.houses.forEach((h) => {
-        const houseMesh = createShellHouseMesh(h.name);
-        const worldX = h.gridX * 7 - 12;
-        const worldZ = h.gridZ * 7 - 8;
-        houseMesh.position.set(worldX, -5.8, worldZ);
-        housesGroup.add(houseMesh);
+      kelpClusters.length = 0;
+
+      const items = propsRef.current.worldItems || [];
+      items.forEach((item) => {
+        const customConfig = propsRef.current.customModels?.[item.type];
+        const cachedScene = parsedSceneCache.current[item.type];
+        const cachedTexture = parsedTextureCache.current[item.type];
+
+        let mesh: THREE.Group;
+
+        if (customConfig && customConfig.sourceType !== 'default' && cachedScene) {
+          mesh = createCustomWorldMesh(
+            cachedScene,
+            item.type,
+            customConfig,
+            item.name,
+            item.type === 'house' ? 'Whale Residence' : '',
+            cachedTexture
+          );
+        } else {
+          // Procedural fallback with custom skin texture if uploaded
+          if (item.type === 'house') {
+            mesh = createShellHouseMesh(item.name, cachedTexture);
+          } else if (item.type === 'kelp') {
+            const cluster = createKelpCluster(0, 0, 8);
+            mesh = cluster.group;
+            kelpClusters.push({
+              group: mesh,
+              stalks: cluster.stalks,
+            });
+          } else if (item.type === 'coral') {
+            mesh = createCoralReefMesh(item.name, cachedTexture);
+          } else if (item.type === 'memorial') {
+            mesh = createMemorialShrine();
+          } else if (item.type === 'shipwreck') {
+            mesh = createShipwreckMesh(item.name, cachedTexture);
+          } else if (item.type === 'gem') {
+            mesh = createGemNode(item.subType || 'topaz');
+          } else if (item.type === 'fish') {
+            const customFishConfig = propsRef.current.customModels?.['fish'];
+            const cachedFishScene = parsedSceneCache.current['fish'];
+            const cachedFishTexture = parsedTextureCache.current['fish'];
+            if (customFishConfig && customFishConfig.sourceType !== 'default' && cachedFishScene) {
+              mesh = createCustomFishMesh(cachedFishScene, customFishConfig, cachedFishTexture);
+            } else {
+              mesh = createFishMesh(cachedFishTexture);
+            }
+          } else {
+            mesh = createShellHouseMesh(item.name, cachedTexture);
+          }
+        }
+
+        const elevationY = item.worldY !== undefined ? item.worldY : -5.8;
+        mesh.position.set(item.worldX, elevationY, item.worldZ);
+        if (item.rotationY) {
+          mesh.rotation.y = (item.rotationY * Math.PI) / 180;
+        }
+        mesh.userData = {
+          isWorldItem: true,
+          worldItemData: item,
+          isHouse: item.type === 'house',
+          isKelp: item.type === 'kelp',
+          isCoral: item.type === 'coral',
+          isMemorial: item.type === 'memorial',
+          isShipwreck: item.type === 'shipwreck',
+          isGem: item.type === 'gem',
+          isFish: item.type === 'fish',
+          gemType: item.subType,
+        };
+        worldObjectsGroup.add(mesh);
       });
     };
-    syncHouses();
+    syncWorldItems();
+
+    const syncHouses = () => {
+      syncWorldItems();
+    };
 
     // 8. Schooling Fish
     interface SchoolFish {
@@ -501,23 +802,48 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     }
     const fishList: SchoolFish[] = [];
     const fishCount = 14;
+    const schoolingFishGroup = new THREE.Group();
+    scene.add(schoolingFishGroup);
 
-    for (let i = 0; i < fishCount; i++) {
-      const fishMesh = createFishMesh();
-      const angle = (i / fishCount) * Math.PI * 2;
-      const radius = 9 + (i % 3) * 2.5;
-      const y = -3 + (i % 5) * 1.5;
+    const syncFish = () => {
+      while (schoolingFishGroup.children.length > 0) {
+        schoolingFishGroup.remove(schoolingFishGroup.children[0]);
+      }
+      fishList.length = 0;
 
-      fishMesh.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-      scene.add(fishMesh);
-      fishList.push({
-        mesh: fishMesh,
-        angle,
-        speed: 0.8 + (i % 4) * 0.25,
-        radius,
-        y,
-      });
-    }
+      const fishConfig = propsRef.current.customModels?.['fish'];
+      const cachedFishScene = parsedSceneCache.current['fish'];
+      const cachedFishTexture = parsedTextureCache.current['fish'];
+
+      for (let i = 0; i < fishCount; i++) {
+        let fishMesh: THREE.Group;
+        if (fishConfig && fishConfig.sourceType !== 'default' && cachedFishScene) {
+          fishMesh = createCustomFishMesh(cachedFishScene, fishConfig, cachedFishTexture);
+        } else {
+          fishMesh = createFishMesh(cachedFishTexture);
+        }
+
+        fishMesh.userData = { isFish: true };
+        fishMesh.traverse((child) => {
+          child.userData = { isFish: true };
+        });
+
+        const angle = (i / fishCount) * Math.PI * 2;
+        const radius = 9 + (i % 3) * 2.5;
+        const y = -3 + (i % 5) * 1.5;
+
+        fishMesh.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+        schoolingFishGroup.add(fishMesh);
+        fishList.push({
+          mesh: fishMesh,
+          angle,
+          speed: 0.8 + (i % 4) * 0.25,
+          radius,
+          y,
+        });
+      }
+    };
+    syncFish();
 
     // 9. Rising Bubbles
     const bubbleCount = 70;
@@ -621,6 +947,11 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
 
       const rotY = customConfig?.rotationY || 0;
 
+      if (type === 'humpback') return createHumpbackRig('Oreo (Humpback Form)', cachedTexture, rotY);
+      if (type === 'beluga') return createBelugaRig('Oreo (Beluga Form)', cachedTexture);
+      if (type === 'blueWhale') return createBlueWhaleRig('Oreo (Blue Whale Form)', cachedTexture);
+      if (type === 'narwhal') return createNarwhalRig('Oreo (Narwhal Form)', cachedTexture);
+      if (type === 'turtle') return createTurtleRig('Oreo (Sea Turtle Form)', cachedTexture);
       if (type === 'dolphin') return createDolphinRig('Oreo (Dolphin Form)', cachedTexture);
       if (type === 'shark') return createSharkRig('shark', 'Oreo (Shark Form)', cachedTexture);
       if (type === 'hammerhead') return createSharkRig('hammerhead', 'Oreo (Hammerhead Form)', cachedTexture);
@@ -702,6 +1033,39 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
         accentColor: 0x8b5cf6,
         description: 'A majestic cove glider with sweeping wing currents.',
       },
+      {
+        name: 'Humpback Whale',
+        type: 'humpback',
+        maxHp: 95,
+        hp: 95,
+        attackPower: 24,
+        catchDifficulty: 1.4,
+        color: 0x1e293b,
+        accentColor: 0x38bdf8,
+        description: 'A colossal gentle giant singing underwater whale songs.',
+      },
+      {
+        name: 'Arctic Beluga',
+        type: 'beluga',
+        maxHp: 70,
+        hp: 70,
+        attackPower: 16,
+        catchDifficulty: 1.0,
+        color: 0xf8fafc,
+        accentColor: 0x38bdf8,
+        description: 'A playful arctic singing white whale.',
+      },
+      {
+        name: 'Ancient Sea Turtle',
+        type: 'turtle',
+        maxHp: 85,
+        hp: 85,
+        attackPower: 14,
+        catchDifficulty: 1.2,
+        color: 0x065f46,
+        accentColor: 0x10b981,
+        description: 'A peaceful ancient voyager gliding across coral reefs.',
+      },
     ];
 
     const createWildRigHelper = (type: ModelTarget, name: string): CreatureRig => {
@@ -720,10 +1084,164 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
         );
       }
 
-      if (type === 'dolphin') return createDolphinRig(name);
-      if (type === 'hammerhead') return createSharkRig('hammerhead', name);
-      if (type === 'manta') return createMantaRig(name);
-      return createSharkRig('shark', name);
+      if (type === 'orca') return createOrcaRig(name, cachedTexture);
+      if (type === 'humpback') return createHumpbackRig(name, cachedTexture);
+      if (type === 'beluga') return createBelugaRig(name, cachedTexture);
+      if (type === 'blueWhale') return createBlueWhaleRig(name, cachedTexture);
+      if (type === 'narwhal') return createNarwhalRig(name, cachedTexture);
+      if (type === 'turtle') return createTurtleRig(name, cachedTexture);
+      if (type === 'dolphin') return createDolphinRig(name, cachedTexture);
+      if (type === 'hammerhead') return createSharkRig('hammerhead', name, cachedTexture);
+      if (type === 'manta') return createMantaRig(name, cachedTexture);
+      return createSharkRig('shark', name, cachedTexture);
+    };
+
+    // -------------------------------------------------------------
+    // Overworld Tycoon Workers System
+    // -------------------------------------------------------------
+    const workersGroup = new THREE.Group();
+    scene.add(workersGroup);
+
+    interface ActiveWorkerEntry {
+      creatureId: string;
+      rig: CreatureRig;
+      basePos: THREE.Vector3;
+      patrolAngle: number;
+      profession: string;
+      level: number;
+      heartEffectEndTime: number;
+      isSlacking?: boolean;
+      personality?: PersonalityType;
+      creature?: CaughtCreature;
+    }
+
+    const activeWorkersMap = new Map<string, ActiveWorkerEntry>();
+
+    // Procedural heart emoji texture for worker petting & feeding bursts
+    const heartCanvas = document.createElement('canvas');
+    heartCanvas.width = 128;
+    heartCanvas.height = 128;
+    const hCtx = heartCanvas.getContext('2d')!;
+    hCtx.font = '96px sans-serif';
+    hCtx.textAlign = 'center';
+    hCtx.textBaseline = 'middle';
+    hCtx.fillText('💖', 64, 64);
+    const heartParticleTexture = new THREE.CanvasTexture(heartCanvas);
+
+    const spawnWorkerHeartBurst = (pos: THREE.Vector3) => {
+      const spriteMat = new THREE.SpriteMaterial({
+        map: heartParticleTexture,
+        transparent: true,
+        opacity: 1,
+      });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.position.copy(pos).add(new THREE.Vector3(0, 2.8, 0));
+      sprite.scale.set(2.2, 2.2, 1);
+      scene.add(sprite);
+
+      let step = 0;
+      const animateSprite = () => {
+        step += 0.035;
+        sprite.position.y += 0.06;
+        spriteMat.opacity = Math.max(0, 1 - step);
+        if (step < 1) {
+          requestAnimationFrame(animateSprite);
+        } else {
+          scene.remove(sprite);
+          spriteMat.dispose();
+        }
+      };
+      animateSprite();
+    };
+
+    let lastWorkerCareTimestamp = 0;
+
+    const syncOverworldWorkers = () => {
+      const roster = propsRef.current.roster || [];
+      const currentWorkerIds = new Set<string>();
+
+      roster.forEach((c) => {
+        if (!c.career || c.career.profession === 'unemployed') return;
+        currentWorkerIds.add(c.id);
+
+        const profDef = TYCOON_PROFESSIONS[c.career.profession];
+        if (!profDef) return;
+
+        const existing = activeWorkersMap.get(c.id);
+        const stationPos = profDef.stationWorldPos;
+        const isSlacking = !!c.career?.isSlacking;
+
+        if (existing) {
+          const wasSlacking = existing.isSlacking;
+          existing.isSlacking = isSlacking;
+          existing.personality = c.personality;
+          existing.creature = c;
+
+          if (
+            existing.profession !== c.career.profession ||
+            existing.level !== c.career.level ||
+            wasSlacking !== isSlacking
+          ) {
+            existing.profession = c.career.profession;
+            existing.level = c.career.level || 1;
+            const rankMeta = profDef.ranks[existing.level] || profDef.ranks[1];
+            if (existing.rig.nameSprite) {
+              existing.rig.root.remove(existing.rig.nameSprite);
+            }
+            const subtitle = isSlacking
+              ? `💃 SLACKING OFF! (Tap to Catch)`
+              : `${profDef.icon} Lvl ${existing.level} ${rankMeta?.title || profDef.displayName}`;
+            const newNameSprite = createNameplate(c.nickname || c.name, subtitle);
+            newNameSprite.position.set(0, 3.2, 0);
+            existing.rig.root.add(newNameSprite);
+            existing.rig.nameSprite = newNameSprite;
+            existing.basePos.set(stationPos.x, stationPos.y, stationPos.z);
+          }
+        } else {
+          const rig = createWildRigHelper(c.type as ModelTarget, c.name);
+          rig.root.userData = { isWorker: true, creatureId: c.id };
+          rig.root.traverse((child) => {
+            child.userData.isWorker = true;
+            child.userData.creatureId = c.id;
+          });
+
+          const rankMeta = profDef.ranks[c.career.level || 1] || profDef.ranks[1];
+          if (rig.nameSprite) {
+            rig.root.remove(rig.nameSprite);
+          }
+          const subtitle = isSlacking
+            ? `💃 SLACKING OFF! (Tap to Catch)`
+            : `${profDef.icon} Lvl ${c.career.level || 1} ${rankMeta?.title || profDef.displayName}`;
+          const nameSprite = createNameplate(c.nickname || c.name, subtitle);
+          nameSprite.position.set(0, 3.2, 0);
+          rig.root.add(nameSprite);
+          rig.nameSprite = nameSprite;
+
+          const basePos = new THREE.Vector3(stationPos.x, stationPos.y, stationPos.z);
+          rig.root.position.copy(basePos);
+          workersGroup.add(rig.root);
+
+          activeWorkersMap.set(c.id, {
+            creatureId: c.id,
+            rig,
+            basePos,
+            patrolAngle: Math.random() * Math.PI * 2,
+            profession: c.career.profession,
+            level: c.career.level || 1,
+            heartEffectEndTime: 0,
+            isSlacking,
+            personality: c.personality,
+            creature: c,
+          });
+        }
+      });
+
+      for (const [id, entry] of activeWorkersMap.entries()) {
+        if (!currentWorkerIds.has(id)) {
+          workersGroup.remove(entry.rig.root);
+          activeWorkersMap.delete(id);
+        }
+      }
     };
 
     // Helper to generate sparkle points for Rare / Legendary whales
@@ -747,7 +1265,18 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       return new THREE.Points(spGeo, spMat);
     };
 
-    const spawnWildCreature = (forcedType?: 'shark' | 'dolphin' | 'hammerhead' | 'manta') => {
+    const spawnWildCreature = (
+      forcedType?:
+        | 'shark'
+        | 'dolphin'
+        | 'hammerhead'
+        | 'manta'
+        | 'humpback'
+        | 'beluga'
+        | 'blueWhale'
+        | 'narwhal'
+        | 'turtle'
+    ) => {
       if (wildCreatures.length >= 4) {
         const oldest = wildCreatures.shift();
         if (oldest) {
@@ -842,13 +1371,43 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
           }
           scene.add(wild.rig.root);
         }
+        syncWorldItems();
+        syncFish();
+        updateSandFloorMaterial();
       },
       syncHouses,
+      syncWorldItems,
+      syncFish,
+      updateSandFloorMaterial,
     };
 
     // 12. Raycasting & Interaction
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
+
+    const handlePointerMove = (event: MouseEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      if (propsRef.current.isArchitectMode) {
+        raycaster.setFromCamera(mouse, camera);
+        const snapSurfaces = [floorMesh, ...floatingShapeMeshes];
+        const hits = raycaster.intersectObjects(snapSurfaces, false);
+        if (hits.length > 0) {
+          const hit = hits[0];
+          const isFloating = !!hit.object.userData.isFloatingShape;
+          const targetElevation = isFloating ? (hit.object.userData.snapElevation ?? (hit.point.y + 0.2)) : -5.8;
+          const pt = hit.point;
+          const snapStep = propsRef.current.isArchitectSnapEnabled !== false ? 4 : 1;
+          const snapX = Math.round(pt.x / snapStep) * snapStep;
+          const snapZ = Math.round(pt.z / snapStep) * snapStep;
+          ghostGroup.position.set(snapX, targetElevation, snapZ);
+          ghostGroup.rotation.y = ((propsRef.current.architectRotationDeg || 0) * Math.PI) / 180;
+          ghostGroup.visible = !propsRef.current.isArchitectRemoveMode;
+        }
+      }
+    };
 
     const handlePointerDown = (event: MouseEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -856,17 +1415,108 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
       raycaster.setFromCamera(mouse, camera);
+
+      // World Architect Mode: Snap Placement & Removal
+      if (propsRef.current.isArchitectMode) {
+        if (propsRef.current.isArchitectRemoveMode || event.button === 2) {
+          // Remove clicked world item
+          const hits = raycaster.intersectObjects(worldObjectsGroup.children, true);
+          if (hits.length > 0) {
+            let hit: THREE.Object3D | null = hits[0].object;
+            while (hit && !hit.userData.worldItemData && hit.parent) {
+              if (hit === worldObjectsGroup) break;
+              hit = hit.parent;
+            }
+            if (hit && hit.userData.worldItemData) {
+              propsRef.current.onRemoveWorldItem?.(hit.userData.worldItemData.id);
+              soundManager.playBubble();
+              return;
+            }
+          }
+        } else if (event.button === 0) {
+          // Left-click: snap place active item on seabed or floating preset shape
+          const snapSurfaces = [floorMesh, ...floatingShapeMeshes];
+          const hits = raycaster.intersectObjects(snapSurfaces, false);
+          if (hits.length > 0) {
+            const hit = hits[0];
+            const isFloating = !!hit.object.userData.isFloatingShape;
+            const targetElevation = isFloating ? (hit.object.userData.snapElevation ?? (hit.point.y + 0.2)) : -5.8;
+            const pt = hit.point;
+            const snapStep = propsRef.current.isArchitectSnapEnabled !== false ? 4 : 1;
+            const snapX = Math.round(pt.x / snapStep) * snapStep;
+            const snapZ = Math.round(pt.z / snapStep) * snapStep;
+
+            const itemType = propsRef.current.architectItemType || 'house';
+            const itemNames: Record<string, string> = {
+              house: 'Whale Villa',
+              kelp: 'Kelp Canopy',
+              coral: 'Coral Reef Nursery',
+              memorial: 'Memorial Shrine',
+              shipwreck: 'Sunken Galleon',
+              gem: `${(propsRef.current.architectGemType || 'topaz').toUpperCase()} Gem Node`,
+              fish: 'Tropical Fish School',
+            };
+
+            const newItem: PlacedWorldItem = {
+              id: `${itemType}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              type: itemType,
+              gridX: Math.round(snapX / 4),
+              gridZ: Math.round(snapZ / 4),
+              worldX: snapX,
+              worldY: targetElevation,
+              worldZ: snapZ,
+              rotationY: propsRef.current.architectRotationDeg || 0,
+              subType: itemType === 'gem' ? propsRef.current.architectGemType || 'topaz' : undefined,
+              name: itemNames[itemType] || 'Seabed Item',
+              floatingShapeId: isFloating ? hit.object.userData.shapeId : undefined,
+            };
+
+            propsRef.current.onPlaceWorldItem?.(newItem);
+            soundManager.playCatchSuccess();
+            return;
+          }
+        }
+        return;
+      }
+
+      // Normal mode interaction
       const intersects = raycaster.intersectObjects(scene.children, true);
 
       if (intersects.length > 0) {
         let hitObj: THREE.Object3D | null = intersects[0].object;
-        while (hitObj && !hitObj.userData.isOreo && !hitObj.userData.isWild && !hitObj.userData.isFish && !hitObj.userData.isKelp && !hitObj.userData.isGem && !hitObj.userData.isHouse && hitObj.parent) {
+        while (
+          hitObj &&
+          !hitObj.userData.isWorker &&
+          !hitObj.userData.isOreo &&
+          !hitObj.userData.isWild &&
+          !hitObj.userData.isFish &&
+          !hitObj.userData.isKelp &&
+          !hitObj.userData.isGem &&
+          !hitObj.userData.isHouse &&
+          !hitObj.userData.isCoral &&
+          !hitObj.userData.isShipwreck &&
+          hitObj.parent
+        ) {
           if (hitObj === scene) break;
           hitObj = hitObj.parent;
         }
 
         if (hitObj) {
           const screenPos = { x: event.clientX, y: event.clientY };
+
+          if (hitObj.userData.isWorker && hitObj.userData.creatureId) {
+            const worker = activeWorkersMap.get(hitObj.userData.creatureId);
+            if (worker && worker.isSlacking && propsRef.current.onCatchSlackingWorker) {
+              soundManager.playFanfare();
+              propsRef.current.onCatchSlackingWorker(hitObj.userData.creatureId);
+              return;
+            }
+            if (propsRef.current.onSelectWorker) {
+              soundManager.playWhaleChirp();
+              propsRef.current.onSelectWorker(hitObj.userData.creatureId, screenPos);
+              return;
+            }
+          }
 
           if (hitObj.userData.isOreo) {
             soundManager.playOreoClick();
@@ -902,11 +1552,26 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
             }, 300);
             return;
           }
+
+          if (hitObj.userData.isHouse) {
+            soundManager.playBubble();
+            const houseId = hitObj.userData.worldItemData?.id || 'house-1';
+            onOpenHouseInterior?.(houseId);
+            return;
+          }
+
+          if (hitObj.userData.isCoral || hitObj.userData.isShipwreck) {
+            soundManager.playClick();
+            return;
+          }
         }
       }
     };
 
     const domEl = renderer.domElement;
+    domEl.addEventListener('pointermove', handlePointerMove);
+    const handleContextMenu = (e: MouseEvent) => e.preventDefault();
+    domEl.addEventListener('contextmenu', handleContextMenu);
     domEl.addEventListener('click', handlePointerDown);
 
     // Battle Shield Dome
@@ -1090,9 +1755,20 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       frameId = window.setTimeout(poll, 5);
     }
 
+    // Socio-economic dialogue triggers state
+    let currentGazeCreatureId: string | null = null;
+    let gazeAccumulatedSeconds = 0;
+    let lastGazeSpeechTimestamp = 0;
+    const lastHitboxPassMap = new Map<string, number>();
+    const lastWhaleCollisionMap = new Map<string, number>();
+    const centerScreenCoords = new THREE.Vector2(0, 0);
+    const centerRaycaster = new THREE.Raycaster();
+    let tickFrameCounter = 0;
+
     const tick = () => {
       const delta = clock.getDelta();
       const time = clock.getElapsedTime();
+      tickFrameCounter++;
       const curSpeed = propsRef.current.swimSpeed;
       const isRave = propsRef.current.isRaveParty;
       const tod = propsRef.current.timeOfDay || 'midday';
@@ -1123,11 +1799,18 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
         sunLight.color.setHex(0xe0f2fe);
       }
 
-      // Rave party strobe lighting effect
+      // Rave party strobe lighting effect (Rainbow Disco Club)
       if (isRave) {
-        const strobeHue = (time * 2) % 1;
-        strobeLight.color.setHSL(strobeHue, 1.0, 0.6);
-        strobeLight.intensity = 8.0 + Math.sin(time * 25) * 4.0;
+        const strobeHue = (time * 4.0) % 1;
+        strobeLight.color.setHSL(strobeHue, 1.0, 0.65);
+        strobeLight.intensity = 24.0 + Math.sin(time * 35.0) * 14.0;
+
+        // Rainbow flashing background & underwater fog
+        const bgHue = (time * 2.0) % 1;
+        scene.background = new THREE.Color().setHSL(bgHue, 0.85, 0.14);
+        if (scene.fog) scene.fog.color.setHSL(bgHue, 0.85, 0.14);
+        ambientLight.color.setHSL(strobeHue, 0.9, 0.45);
+        sunLight.color.setHSL((strobeHue + 0.35) % 1, 1.0, 0.7);
       } else {
         strobeLight.intensity = 0;
       }
@@ -1458,14 +2141,16 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
             companionRig.root.rotation.y = Math.atan2(lookTangentX, lookTangentZ);
 
             if (isRave) {
-              companionRig.root.rotation.z = Math.sin(time * 8) * 0.6;
-              companionRig.root.rotation.x = Math.cos(time * 6) * 0.4;
+              // Rapid erratic spinning & dancing to Darude Sandstorm!
+              companionRig.root.rotation.y += delta * 16.0;
+              companionRig.root.rotation.z = Math.sin(time * 24.0) * 1.25;
+              companionRig.root.rotation.x = Math.cos(time * 19.0) * 0.95;
+              companionRig.updateAnimation(time * 3.8, 3.2 * curSpeed);
             } else {
               companionRig.root.rotation.z = 0;
               companionRig.root.rotation.x = 0;
+              companionRig.updateAnimation(time, curSpeed * partySpeedMultiplier);
             }
-
-            companionRig.updateAnimation(time, curSpeed * partySpeedMultiplier);
 
             const mode = propsRef.current.cameraMode;
             if (mode === 'follow') {
@@ -1492,7 +2177,8 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
 
       // 3. Wild Creatures Animation
       wildCreatures.forEach((wild) => {
-        wild.angle += delta * 0.28 * wild.speed * curSpeed;
+        const wildSpeedMult = isRave ? 2.5 : 1.0;
+        wild.angle += delta * 0.28 * wild.speed * curSpeed * wildSpeedMult;
         const wx = Math.cos(wild.angle) * wild.radius;
         const wz = Math.sin(wild.angle) * wild.radius;
         const wy = wild.y + Math.sin(time * 0.7 + wild.radius) * 0.8;
@@ -1502,12 +2188,215 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
         const wildTanZ = Math.cos(wild.angle);
         wild.rig.root.rotation.y = Math.atan2(wildTanX, wildTanZ);
 
-        wild.rig.updateAnimation(time, curSpeed);
+        if (isRave) {
+          wild.rig.root.rotation.y += delta * 14.0;
+          wild.rig.root.rotation.z = Math.sin(time * 22.0) * 0.95;
+        }
+
+        wild.rig.updateAnimation(time * (isRave ? 3.0 : 1.0), curSpeed);
 
         if (wild.sparkles) {
           wild.sparkles.rotation.y += delta * 1.5;
         }
       });
+
+      // 3.5 Overworld Tycoon Workers Animation & Care Trigger
+      if (Math.floor(time * 3) !== Math.floor((time - delta) * 3)) {
+        syncOverworldWorkers();
+      }
+
+      // Check worker care trigger (petting / feeding)
+      if (
+        propsRef.current.workerCareTrigger &&
+        propsRef.current.workerCareTrigger.timestamp > lastWorkerCareTimestamp
+      ) {
+        lastWorkerCareTimestamp = propsRef.current.workerCareTrigger.timestamp;
+        const targetWorker = activeWorkersMap.get(propsRef.current.workerCareTrigger.creatureId);
+        if (targetWorker) {
+          targetWorker.heartEffectEndTime = Date.now() + 1800;
+          spawnWorkerHeartBurst(targetWorker.rig.root.position);
+        }
+      }
+
+      activeWorkersMap.forEach((worker) => {
+        if (isRave) {
+          // RAVE CANDY PARTY: Work is paused! Whales dance & spin rapidly and erratically to Darude Sandstorm!
+          worker.patrolAngle += delta * 3.6 * curSpeed;
+          const raveRadius = 4.2 + Math.sin(time * 6.0 + worker.patrolAngle) * 2.5;
+          const wx = worker.basePos.x + Math.cos(worker.patrolAngle) * raveRadius;
+          const wz = worker.basePos.z + Math.sin(worker.patrolAngle) * raveRadius;
+          const wy = worker.basePos.y + Math.sin(time * 12.0) * 1.6 + 1.2;
+
+          worker.rig.root.position.set(wx, wy, wz);
+          // Rapid erratic spinning across multiple axes!
+          worker.rig.root.rotation.y += delta * 18.0;
+          worker.rig.root.rotation.z = Math.sin(time * 26.0) * 1.35;
+          worker.rig.root.rotation.x = Math.cos(time * 20.0) * 1.05;
+          worker.rig.updateAnimation(time * 4.0, 3.5 * curSpeed);
+        } else if (worker.isSlacking) {
+          // Lavish procrastination: wild dances, pirouettes, and spinning around in circles!
+          worker.patrolAngle += delta * 1.15 * curSpeed;
+          const lavishRadius = 6.8 + Math.sin(time * 2.2) * 2.6;
+          const wx = worker.basePos.x + Math.cos(worker.patrolAngle) * lavishRadius;
+          const wz = worker.basePos.z + Math.sin(worker.patrolAngle) * lavishRadius;
+          const wy = worker.basePos.y + Math.sin(time * 3.4) * 1.6 + 1.2;
+
+          worker.rig.root.position.set(wx, wy, wz);
+          // Spin rapidly around Y (procrastinating dance & spin!)
+          worker.rig.root.rotation.y += delta * 5.2;
+          // Lavish dance tilt and roll pirouette!
+          worker.rig.root.rotation.z = Math.sin(time * 8.5) * 0.75;
+          worker.rig.root.rotation.x = Math.cos(time * 6.5) * 0.55;
+          worker.rig.updateAnimation(time * 1.8, 1.6 * curSpeed);
+
+          // Chase proximity: if companion whale swims right up to the slacking whale, tap them back to work!
+          const distToCompanion = companionRig.root.position.distanceTo(worker.rig.root.position);
+          if (distToCompanion < 4.2 && propsRef.current.onCatchSlackingWorker) {
+            propsRef.current.onCatchSlackingWorker(worker.creatureId);
+          }
+        } else {
+          worker.patrolAngle += delta * 0.35 * curSpeed;
+          const radius = 2.8;
+          const wx = worker.basePos.x + Math.cos(worker.patrolAngle) * radius;
+          const wz = worker.basePos.z + Math.sin(worker.patrolAngle) * radius;
+          const wy = worker.basePos.y + Math.sin(time * 1.5 + worker.patrolAngle) * 0.4;
+
+          worker.rig.root.position.set(wx, wy, wz);
+          const tanX = -Math.sin(worker.patrolAngle);
+          const tanZ = Math.cos(worker.patrolAngle);
+          worker.rig.root.rotation.y = Math.atan2(tanX, tanZ);
+
+          if (worker.heartEffectEndTime > Date.now()) {
+            worker.rig.root.rotation.z = Math.sin(time * 12) * 0.4;
+          } else {
+            worker.rig.root.rotation.z = 0;
+          }
+
+          worker.rig.updateAnimation(time, 0.75 * curSpeed);
+        }
+
+        if (worker.rig.nameSprite) {
+          worker.rig.nameSprite.visible = propsRef.current.showNameplates !== false;
+        }
+      });
+
+      // ---------------------------------------------------------------------
+      // Whale Dialogue Triggers: Gaze (5s), Hitbox Pass, & Whale-to-Whale Hitbox
+      // ---------------------------------------------------------------------
+      if (tickFrameCounter % 8 === 0 && propsRef.current.onWhaleSpeak) {
+        const roster = propsRef.current.roster || [];
+
+        // 1. Gaze 5-Second Trigger (Look directly at a whale for 5 seconds)
+        centerRaycaster.setFromCamera(centerScreenCoords, camera);
+        const gazeHits = centerRaycaster.intersectObjects(workersGroup.children, true);
+        let hitWhaleId: string | null = null;
+        let hitWhaleObj: THREE.Object3D | null = null;
+
+        if (gazeHits.length > 0) {
+          let cur: THREE.Object3D | null = gazeHits[0].object;
+          while (cur && !cur.userData.creatureId && cur.parent && cur !== scene) {
+            cur = cur.parent;
+          }
+          if (cur && cur.userData.creatureId) {
+            hitWhaleId = cur.userData.creatureId;
+            hitWhaleObj = cur;
+          }
+        }
+
+        if (hitWhaleId) {
+          if (currentGazeCreatureId === hitWhaleId) {
+            gazeAccumulatedSeconds += delta * 8; // Accumulated gaze duration
+            if (gazeAccumulatedSeconds >= 5.0 && Date.now() - lastGazeSpeechTimestamp > 14000) {
+              lastGazeSpeechTimestamp = Date.now();
+              gazeAccumulatedSeconds = 0;
+              const targetWhale = roster.find((c) => c.id === hitWhaleId);
+              if (targetWhale && hitWhaleObj) {
+                const dialogueText = generateWhaleDialogue(targetWhale, 'look_5s');
+                const proj = hitWhaleObj.position.clone().project(camera);
+                const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+                const sy = (-(proj.y * 0.5) + 0.5) * window.innerHeight;
+                propsRef.current.onWhaleSpeak({
+                  id: `gaze-${Date.now()}`,
+                  whaleId: targetWhale.id,
+                  whaleName: targetWhale.nickname || targetWhale.name,
+                  dialect: getWhaleDialect(targetWhale),
+                  text: dialogueText,
+                  screenPos: { x: sx, y: sy },
+                  expiresAt: Date.now() + 6500,
+                });
+              }
+            }
+          } else {
+            currentGazeCreatureId = hitWhaleId;
+            gazeAccumulatedSeconds = 0;
+          }
+        } else {
+          currentGazeCreatureId = null;
+          gazeAccumulatedSeconds = 0;
+        }
+
+        // 2. Player Hitbox Pass (Swims within close proximity of a worker whale)
+        activeWorkersMap.forEach((w) => {
+          const dist = companionRig.root.position.distanceTo(w.rig.root.position);
+          if (dist < 4.8) {
+            const lastPass = lastHitboxPassMap.get(w.creatureId) || 0;
+            if (Date.now() - lastPass > 20000) {
+              lastHitboxPassMap.set(w.creatureId, Date.now());
+              const targetWhale = w.creature || roster.find((c) => c.id === w.creatureId);
+              if (targetWhale) {
+                const dialogueText = generateWhaleDialogue(targetWhale, 'hitbox_pass');
+                const proj = w.rig.root.position.clone().project(camera);
+                const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+                const sy = (-(proj.y * 0.5) + 0.5) * window.innerHeight;
+                propsRef.current.onWhaleSpeak?.({
+                  id: `pass-${Date.now()}-${w.creatureId}`,
+                  whaleId: targetWhale.id,
+                  whaleName: targetWhale.nickname || targetWhale.name,
+                  dialect: getWhaleDialect(targetWhale),
+                  text: dialogueText,
+                  screenPos: { x: sx, y: sy },
+                  expiresAt: Date.now() + 6000,
+                });
+              }
+            }
+          }
+        });
+
+        // 3. Whale-to-Whale Hitbox Contact (Two worker whales touch/brush hitboxes)
+        const workerEntries = Array.from(activeWorkersMap.values());
+        for (let i = 0; i < workerEntries.length; i++) {
+          for (let j = i + 1; j < workerEntries.length; j++) {
+            const wA = workerEntries[i];
+            const wB = workerEntries[j];
+            const dist = wA.rig.root.position.distanceTo(wB.rig.root.position);
+            if (dist < 4.5) {
+              const pairKey = [wA.creatureId, wB.creatureId].sort().join('-');
+              const lastCol = lastWhaleCollisionMap.get(pairKey) || 0;
+              if (Date.now() - lastCol > 25000) {
+                lastWhaleCollisionMap.set(pairKey, Date.now());
+                const whaleA = wA.creature || roster.find((c) => c.id === wA.creatureId);
+                const whaleB = wB.creature || roster.find((c) => c.id === wB.creatureId);
+                if (whaleA && whaleB) {
+                  const dialogueText = generateWhaleDialogue(whaleA, 'whale_to_whale', whaleB);
+                  const proj = wA.rig.root.position.clone().project(camera);
+                  const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+                  const sy = (-(proj.y * 0.5) + 0.5) * window.innerHeight;
+                  propsRef.current.onWhaleSpeak?.({
+                    id: `w2w-${Date.now()}-${pairKey}`,
+                    whaleId: whaleA.id,
+                    whaleName: whaleA.nickname || whaleA.name,
+                    dialect: getWhaleDialect(whaleA),
+                    text: dialogueText,
+                    screenPos: { x: sx, y: sy },
+                    targetName: whaleB.nickname || whaleB.name,
+                    expiresAt: Date.now() + 7000,
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
 
       // 4. Schooling Fish Animation
       fishList.forEach((f, idx) => {
@@ -1544,6 +2433,14 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       }
       bPos.needsUpdate = true;
 
+      // 7. World Architect Mode Helpers Visibility
+      if (propsRef.current.isArchitectMode) {
+        seabedGrid.visible = true;
+      } else {
+        seabedGrid.visible = false;
+        ghostGroup.visible = false;
+      }
+
       renderer.render(scene, camera);
 
       if (isSoftwareGl) {
@@ -1569,6 +2466,8 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     return () => {
       window.removeEventListener('resize', handleResize);
       domEl.removeEventListener('click', handlePointerDown);
+      domEl.removeEventListener('pointermove', handlePointerMove);
+      domEl.removeEventListener('contextmenu', handleContextMenu);
       domEl.removeEventListener('touchstart', handleTouchStart);
       domEl.removeEventListener('touchmove', handleTouchMove);
       domEl.removeEventListener('touchend', handleTouchEnd);

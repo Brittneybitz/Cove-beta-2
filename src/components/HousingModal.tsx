@@ -9,6 +9,9 @@ interface HousingModalProps {
   onBuildHouse: () => void;
   onAssignHouse: (creatureId: string, houseId: string) => void;
   onPardonDebt: (creatureId: string) => void;
+  onOpenHouseInterior?: (houseId: string) => void;
+  onSendToRehab?: (creatureId: string) => void;
+  onBailoutWhale?: (creatureId: string) => void;
   playerCoins: number;
 }
 
@@ -20,6 +23,9 @@ export const HousingModal: React.FC<HousingModalProps> = ({
   onBuildHouse,
   onAssignHouse,
   onPardonDebt,
+  onOpenHouseInterior,
+  onSendToRehab,
+  onBailoutWhale,
   playerCoins,
 }) => {
   const [activeTab, setActiveTab] = useState<'estates' | 'reef' | 'bills'>('estates');
@@ -54,11 +60,11 @@ export const HousingModal: React.FC<HousingModalProps> = ({
           </button>
         </div>
 
-        {/* Tab navigation */}
-        <div className="flex border-b border-slate-700/80 px-6 bg-slate-950/40 gap-4">
+        {/* Tab navigation (Scrollable & Bigger) */}
+        <div className="flex border-b border-slate-700/80 px-6 bg-slate-950/40 gap-3 overflow-x-auto scrollbar-thin scrollbar-thumb-cyan-500/30">
           <button
             onClick={() => setActiveTab('estates')}
-            className={`py-3 px-3 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
+            className={`py-3.5 px-4 text-sm font-bold border-b-2 transition flex items-center gap-2 shrink-0 whitespace-nowrap ${
               activeTab === 'estates'
                 ? 'border-cyan-400 text-cyan-300'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -69,7 +75,7 @@ export const HousingModal: React.FC<HousingModalProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('bills')}
-            className={`py-3 px-3 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
+            className={`py-3.5 px-4 text-sm font-bold border-b-2 transition flex items-center gap-2 shrink-0 whitespace-nowrap ${
               activeTab === 'bills'
                 ? 'border-amber-400 text-amber-300'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -84,7 +90,7 @@ export const HousingModal: React.FC<HousingModalProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('reef')}
-            className={`py-3 px-3 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
+            className={`py-3.5 px-4 text-sm font-bold border-b-2 transition flex items-center gap-2 shrink-0 whitespace-nowrap ${
               activeTab === 'reef'
                 ? 'border-rose-500 text-rose-300'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -150,20 +156,32 @@ export const HousingModal: React.FC<HousingModalProps> = ({
                         </div>
                       </div>
 
-                      {/* Assignment selector */}
-                      <div className="pt-2 border-t border-slate-700/60 flex items-center gap-2">
-                        <select
-                          value={occupant?.id || ''}
-                          onChange={(e) => onAssignHouse(e.target.value, house.id)}
-                          className="bg-slate-900 text-xs text-slate-200 border border-slate-700 rounded-lg px-2 py-1.5 flex-1 focus:outline-none focus:border-cyan-400"
-                        >
-                          <option value="">-- Vacant / Evict --</option>
-                          {roster.map((wh) => (
-                            <option key={wh.id} value={wh.id}>
-                              {wh.name} ({wh.personality}) {wh.houseId === house.id ? '✓ Current' : ''}
-                            </option>
-                          ))}
-                        </select>
+                      {/* Assignment selector & Enter Room */}
+                      <div className="pt-2 border-t border-slate-700/60 flex flex-col gap-2">
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={occupant?.id || ''}
+                            onChange={(e) => onAssignHouse(e.target.value, house.id)}
+                            className="bg-slate-900 text-xs text-slate-200 border border-slate-700 rounded-lg px-2 py-1.5 flex-1 focus:outline-none focus:border-cyan-400"
+                          >
+                            <option value="">-- Vacant / Evict --</option>
+                            {roster.map((wh) => (
+                              <option key={wh.id} value={wh.id}>
+                                {wh.name} ({wh.personality}) {wh.houseId === house.id ? '✓ Current' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {occupant && onOpenHouseInterior && (
+                          <button
+                            onClick={() => onOpenHouseInterior(house.id)}
+                            className="w-full py-1.5 bg-gradient-to-r from-cyan-600 to-sky-600 hover:from-cyan-500 hover:to-sky-500 text-white rounded-lg text-xs font-bold shadow flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          >
+                            <span>🚪</span>
+                            <span>Enter Shell Chamber (View Resident)</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -250,47 +268,88 @@ export const HousingModal: React.FC<HousingModalProps> = ({
             <div className="space-y-4">
               <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-800/50">
                 <h4 className="font-bold text-rose-300 flex items-center gap-2">
-                  <span>⚠️</span> The Reef: Homelessness & Crisis Zone
+                  <span>⚠️</span> The Reef: Homelessness & Crisis Zone (40% Drug Risk)
                 </h4>
                 <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                  Whales evicted due to unpaid debt or lack of housing dwell in the dangerous Outer Reef. Whales here have a <strong>30% chance</strong> of developing severe sickness or substance dependency. Build houses and grant pardons to rehabilitate them!
+                  Whales evicted due to unpaid debt dwell in the dangerous Outer Reef. Whales left on the reef have a <strong>40% chance</strong> of starting drugs. On the street, you have <strong>10 days</strong> to get them cleaned up, rehabbed, and healed in the infirmary, or they will sleep with the fishes forever and be sent to the Memorial!
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {homelessOrEvicted.map((wh) => (
-                  <div
-                    key={wh.id}
-                    className="p-4 rounded-xl bg-slate-800/80 border border-rose-900/60 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-200">{wh.name}</span>
-                        <span className="text-xs px-2 py-0.5 bg-rose-900/80 text-rose-300 rounded-full">
-                          {wh.economy.isEvicted ? 'Evicted' : 'Homeless'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-2">
-                        Status: <span className="text-amber-400">{wh.status.hunger}</span> | Sickness:{' '}
-                        <span className={wh.status.sickness !== 'healthy' ? 'text-rose-400 font-bold' : 'text-emerald-400'}>
-                          {wh.status.sickness}
-                        </span>
-                      </p>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Outstanding Debt: {wh.economy.debt} 🪙
-                      </p>
-                    </div>
+                {homelessOrEvicted.map((wh) => {
+                  const daysOnStreet = wh.status.daysOnStreet || 1;
+                  const daysLeft = Math.max(0, 10 - daysOnStreet);
+                  const isAddicted = wh.status.isAddicted || wh.status.isAlcoholic;
+                  return (
+                    <div
+                      key={wh.id}
+                      className="p-4 rounded-xl bg-slate-800/80 border border-rose-900/60 flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-200">{wh.name}</span>
+                          <div className="flex items-center gap-1">
+                            {isAddicted && (
+                              <span className="text-[10px] px-2 py-0.5 bg-purple-950 text-purple-300 border border-purple-500/50 rounded-full font-bold">
+                                💊 Addicted
+                              </span>
+                            )}
+                            <span className="text-xs px-2 py-0.5 bg-rose-900/80 text-rose-300 rounded-full">
+                              {wh.economy.isEvicted ? 'Evicted' : 'Homeless'}
+                            </span>
+                          </div>
+                        </div>
 
-                    <div className="mt-4 pt-3 border-t border-slate-700/60 flex items-center gap-2">
-                      <button
-                        onClick={() => onPardonDebt(wh.id)}
-                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg flex-1 transition"
-                      >
-                        Pardon & Rehabilitate
-                      </button>
+                        {/* 10-day Street Countdown */}
+                        <div className="mt-2 p-2 rounded-lg bg-rose-950/50 border border-rose-500/40 text-[11px] text-rose-200">
+                          <div className="flex justify-between font-bold">
+                            <span>⏳ Street Countdown:</span>
+                            <span className="font-mono text-amber-300">{daysLeft} days left</span>
+                          </div>
+                          <p className="text-[10px] text-slate-400 mt-0.5">
+                            Must be rehabbed & healed in infirmary within 10 days, or they will sleep with the fishes forever and be sent to the Memorial.
+                          </p>
+                        </div>
+
+                        <p className="text-xs text-slate-400 mt-2">
+                          Status: <span className="text-amber-400">{wh.status.hunger}</span> | Sickness:{' '}
+                          <span className={wh.status.sickness !== 'healthy' ? 'text-rose-400 font-bold' : 'text-emerald-400'}>
+                            {wh.status.sickness}
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">
+                          Outstanding Debt: {wh.economy.debt} 🪙
+                        </p>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-slate-700/60 flex flex-wrap items-center gap-2">
+                        {onBailoutWhale && wh.economy.debt > 0 && (
+                          <button
+                            onClick={() => onBailoutWhale(wh.id)}
+                            disabled={playerCoins < wh.economy.debt}
+                            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 text-xs font-bold rounded-lg flex-1 transition cursor-pointer shadow"
+                          >
+                            💰 Bailout ({wh.economy.debt}🪙)
+                          </button>
+                        )}
+                        {onSendToRehab && (
+                          <button
+                            onClick={() => onSendToRehab(wh.id)}
+                            className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-lg flex-1 transition cursor-pointer shadow"
+                          >
+                            🏥 Send to Rehab & Infirmary
+                          </button>
+                        )}
+                        <button
+                          onClick={() => onPardonDebt(wh.id)}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg flex-1 transition cursor-pointer"
+                        >
+                          Pardon & Shelter
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {homelessOrEvicted.length === 0 && (
                   <div className="col-span-2 text-center py-10 text-emerald-400 font-semibold bg-emerald-950/20 border border-emerald-900/40 rounded-xl">

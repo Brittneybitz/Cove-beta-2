@@ -138,13 +138,26 @@ export function buildRigFromCustomModel(
   const center = bbox.getCenter(new THREE.Vector3());
 
   // Desired reference size per creature
+  // Desired reference size per creature & world item
   const targetDimensionMap: Record<ModelTarget, number> = {
     orca: 4.8,
+    humpback: 5.8,
+    beluga: 4.0,
+    blueWhale: 7.2,
+    narwhal: 4.5,
     shark: 4.2,
     dolphin: 3.6,
     hammerhead: 4.5,
     manta: 4.6,
+    turtle: 3.2,
     fish: 0.9,
+    house: 5.5,
+    kelp: 8.0,
+    coral: 4.5,
+    memorial: 5.5,
+    shipwreck: 7.5,
+    gem: 2.5,
+    sandFloor: 10.0,
   };
 
   const targetDim = targetDimensionMap[target] || 4.0;
@@ -178,7 +191,21 @@ export function buildRigFromCustomModel(
   root.add(nameSprite);
 
   // Return animated rig
-  const creatureType: CreatureType = target === 'fish' ? 'orca' : target;
+  const validCreatureTypes: CreatureType[] = [
+    'orca',
+    'humpback',
+    'beluga',
+    'blueWhale',
+    'narwhal',
+    'shark',
+    'dolphin',
+    'hammerhead',
+    'manta',
+    'turtle',
+  ];
+  const creatureType: CreatureType = validCreatureTypes.includes(target as CreatureType)
+    ? (target as CreatureType)
+    : 'orca';
 
   return {
     root,
@@ -199,3 +226,122 @@ export function buildRigFromCustomModel(
     },
   };
 }
+
+// Universal helper to build any custom seabed world mesh from an uploaded GLB model and optional custom skin
+export function createCustomWorldMesh(
+  modelScene: THREE.Group,
+  target: ModelTarget,
+  config: CustomModelConfig,
+  displayName?: string,
+  badgeText: string = '',
+  customSkinTexture?: THREE.Texture | null
+): THREE.Group {
+  const root = new THREE.Group();
+
+  const cloned = SkeletonUtils.clone(modelScene) as THREE.Group;
+  sanitizeAndFixModelMaterials(cloned, customSkinTexture);
+
+  const bbox = new THREE.Box3().setFromObject(cloned);
+  const size = bbox.getSize(new THREE.Vector3());
+  const center = bbox.getCenter(new THREE.Vector3());
+
+  const targetDimensionMap: Partial<Record<ModelTarget, number>> = {
+    house: 5.5,
+    kelp: 8.0,
+    coral: 4.5,
+    memorial: 5.5,
+    shipwreck: 7.5,
+    gem: 2.5,
+  };
+
+  const targetDim = targetDimensionMap[target] || 5.0;
+  const maxAxis = Math.max(size.x, size.y, size.z) || 1;
+  const baseScale = targetDim / maxAxis;
+  const finalScale = baseScale * (config.scale || 1.0);
+
+  const modelWrapper = new THREE.Group();
+  modelWrapper.add(cloned);
+
+  cloned.scale.setScalar(finalScale);
+
+  // Re-center model and position base flush on the seabed floor
+  cloned.position.x = -center.x * finalScale;
+  cloned.position.y = -bbox.min.y * finalScale + (config.offsetY || 0);
+  cloned.position.z = -center.z * finalScale;
+
+  const currentRotYDeg = config.rotationY || 0;
+  if (currentRotYDeg) {
+    modelWrapper.rotation.y = (currentRotYDeg * Math.PI) / 180;
+  }
+
+  root.add(modelWrapper);
+
+  if (displayName) {
+    const nameSprite = createNameplate(displayName, badgeText);
+    nameSprite.position.set(0, size.y * finalScale + 2.0 + (config.offsetY || 0), 0);
+    nameSprite.scale.set(3.0, 0.85, 1);
+    root.add(nameSprite);
+  }
+
+  root.userData = { isWorldItem: true, targetType: target };
+  return root;
+}
+
+// Build a custom seabed house mesh from an uploaded GLB model and optional custom skin
+export function createCustomHouseMesh(
+  modelScene: THREE.Group,
+  config: CustomModelConfig,
+  displayName: string,
+  badgeText: string = 'Whale Residence',
+  customSkinTexture?: THREE.Texture | null
+): THREE.Group {
+  const houseMesh = createCustomWorldMesh(modelScene, 'house', config, displayName, badgeText, customSkinTexture);
+  houseMesh.userData = { isHouse: true };
+  return houseMesh;
+}
+
+// Build a custom fish mesh from an uploaded GLB model and optional custom skin texture
+export function createCustomFishMesh(
+  modelScene: THREE.Group,
+  config: CustomModelConfig,
+  customSkinTexture?: THREE.Texture | null
+): THREE.Group {
+  const root = new THREE.Group();
+
+  const cloned = SkeletonUtils.clone(modelScene) as THREE.Group;
+  sanitizeAndFixModelMaterials(cloned, customSkinTexture);
+
+  const bbox = new THREE.Box3().setFromObject(cloned);
+  const size = bbox.getSize(new THREE.Vector3());
+  const center = bbox.getCenter(new THREE.Vector3());
+
+  const targetDim = 1.0; // Reference length for schooling fish
+  const maxAxis = Math.max(size.x, size.y, size.z) || 1;
+  const baseScale = targetDim / maxAxis;
+  const finalScale = baseScale * (config.scale || 1.0);
+
+  const modelWrapper = new THREE.Group();
+  modelWrapper.add(cloned);
+
+  cloned.scale.setScalar(finalScale);
+
+  // Center model inside the wrapper
+  cloned.position.x = -center.x * finalScale;
+  cloned.position.y = -center.y * finalScale + (config.offsetY || 0);
+  cloned.position.z = -center.z * finalScale;
+
+  const currentRotYDeg = config.rotationY || 0;
+  if (currentRotYDeg) {
+    modelWrapper.rotation.y = (currentRotYDeg * Math.PI) / 180;
+  }
+
+  root.add(modelWrapper);
+
+  root.userData = { isFish: true, targetType: 'fish' };
+  root.traverse((c) => {
+    c.userData = { isFish: true };
+  });
+
+  return root;
+}
+

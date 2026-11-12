@@ -599,15 +599,20 @@ export function createMantaRig(
   };
 }
 
-export function createFishMesh(): THREE.Group {
+export function createFishMesh(customSkinTexture?: THREE.Texture | null): THREE.Group {
   const group = new THREE.Group();
-  const bodyGeo = new THREE.SphereGeometry(0.35, 12, 8);
-  bodyGeo.scale(0.4, 0.8, 1.6);
+  const bodyGeo = new THREE.SphereGeometry(0.35, 14, 10);
+  bodyGeo.scale(0.38, 0.75, 1.5);
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0xf97316,
-    roughness: 0.2,
+    color: customSkinTexture ? 0xffffff : 0xf97316,
+    map: customSkinTexture || null,
+    roughness: 0.25,
     metalness: 0.1,
   });
+  if (customSkinTexture) {
+    customSkinTexture.colorSpace = THREE.SRGBColorSpace;
+    bodyMat.needsUpdate = true;
+  }
   const body = new THREE.Mesh(bodyGeo, bodyMat);
   group.add(body);
 
@@ -616,12 +621,40 @@ export function createFishMesh(): THREE.Group {
   tailGeo.scale(0.2, 1.0, 1.0);
   tailGeo.rotateX(-Math.PI / 2);
   const tailMat = new THREE.MeshStandardMaterial({
-    color: 0xfdba74,
+    color: customSkinTexture ? 0xffffff : 0xfdba74,
+    map: customSkinTexture || null,
     roughness: 0.3,
   });
   const tail = new THREE.Mesh(tailGeo, tailMat);
-  tail.position.set(0, 0, -0.7);
+  tail.position.set(0, 0, -0.68);
   group.add(tail);
+
+  // Dorsal fin
+  const dorsalGeo = new THREE.ConeGeometry(0.12, 0.35, 4);
+  dorsalGeo.scale(0.2, 1.0, 1.5);
+  dorsalGeo.rotateZ(0.2);
+  const finMat = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0xfb923c,
+    map: customSkinTexture || null,
+    roughness: 0.3,
+  });
+  const dorsalFin = new THREE.Mesh(dorsalGeo, finMat);
+  dorsalFin.position.set(0, 0.32, -0.05);
+  group.add(dorsalFin);
+
+  // Little eyes
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+  const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), eyeMat);
+  leftEye.position.set(0.14, 0.08, 0.36);
+  group.add(leftEye);
+  const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), eyeMat);
+  rightEye.position.set(-0.14, 0.08, 0.36);
+  group.add(rightEye);
+
+  group.userData = { isFish: true, targetType: 'fish' };
+  group.traverse((c) => {
+    c.userData = { isFish: true };
+  });
 
   return group;
 }
@@ -736,15 +769,25 @@ export function createGemNode(type: 'topaz' | 'quartz' | 'ruby' | 'sapphire' | '
 }
 
 // Procedural Shell House (for Whale housing snap-grid)
-export function createShellHouseMesh(name: string = 'Shell Cottage'): THREE.Group {
+export function createShellHouseMesh(
+  name: string = 'Shell Cottage',
+  customSkinTexture?: THREE.Texture | null
+): THREE.Group {
   const group = new THREE.Group();
 
   // Nautilus / Spiral shell dome
   const shellMat = new THREE.MeshStandardMaterial({
-    color: 0xfde047, // warm golden pearlescent shell
+    color: customSkinTexture ? 0xffffff : 0xfde047, // warm golden pearlescent shell if no custom skin
+    map: customSkinTexture || null,
     roughness: 0.4,
     metalness: 0.1,
   });
+  if (customSkinTexture) {
+    customSkinTexture.colorSpace = THREE.SRGBColorSpace;
+    customSkinTexture.wrapS = THREE.RepeatWrapping;
+    customSkinTexture.wrapT = THREE.RepeatWrapping;
+    customSkinTexture.needsUpdate = true;
+  }
 
   const shellBody = new THREE.Mesh(
     new THREE.TorusGeometry(1.6, 0.9, 12, 16, Math.PI * 1.6),
@@ -821,5 +864,447 @@ export function createMemorialShrine(): THREE.Group {
 
   group.userData = { isMemorial: true };
   return group;
+}
+
+// Procedural Vibrant Coral Reef Formations
+export function createCoralReefMesh(
+  name: string = 'Coral Reef',
+  customSkinTexture?: THREE.Texture | null
+): THREE.Group {
+  const group = new THREE.Group();
+
+  const coralMatPink = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0xf43f5e,
+    map: customSkinTexture || null,
+    roughness: 0.5,
+    metalness: 0.1,
+  });
+  const coralMatOrange = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0xf97316,
+    map: customSkinTexture || null,
+    roughness: 0.5,
+  });
+  const coralMatCyan = new THREE.MeshStandardMaterial({
+    color: 0x06b6d4,
+    roughness: 0.3,
+    emissive: 0x0891b2,
+    emissiveIntensity: 0.3,
+  });
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.9,
+  });
+
+  // Base reef rock mound
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 1), rockMat);
+  rock.scale.set(1.5, 0.6, 1.4);
+  rock.position.set(0, 0.5, 0);
+  group.add(rock);
+
+  // Branching Staghorn Antlers (Pink & Orange)
+  const branchConfigs = [
+    { x: -0.6, z: -0.4, h: 2.2, r: 0.22, rotZ: 0.25, rotX: -0.2, mat: coralMatPink },
+    { x: 0.5, z: 0.3, h: 2.6, r: 0.25, rotZ: -0.2, rotX: 0.15, mat: coralMatPink },
+    { x: -0.2, z: 0.5, h: 1.8, r: 0.2, rotZ: 0.1, rotX: 0.3, mat: coralMatOrange },
+    { x: 0.7, z: -0.5, h: 1.9, r: 0.2, rotZ: -0.3, rotX: -0.1, mat: coralMatOrange },
+  ];
+
+  branchConfigs.forEach((c) => {
+    const branch = new THREE.Mesh(new THREE.CylinderGeometry(c.r * 0.6, c.r, c.h, 7), c.mat);
+    branch.position.set(c.x, c.h / 2 + 0.3, c.z);
+    branch.rotation.set(c.rotX, 0, c.rotZ);
+    group.add(branch);
+
+    // Tip bulb
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(c.r * 0.9, 6, 6), c.mat);
+    tip.position.set(c.x, c.h + 0.3, c.z);
+    group.add(tip);
+  });
+
+  // Glowing Sea Anemones & Brain Coral dome
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.8, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), coralMatCyan);
+  dome.position.set(-0.8, 0.6, 0.6);
+  group.add(dome);
+
+  // Add nameplate
+  const namePlate = createNameplate(name, 'Seabed Coral Nursery');
+  namePlate.position.set(0, 3.4, 0);
+  namePlate.scale.set(3.2, 0.88, 1);
+  group.add(namePlate);
+
+  group.userData = { isCoral: true };
+  return group;
+}
+
+// Procedural Sunken Pirate Shipwreck
+export function createShipwreckMesh(
+  name: string = 'Sunken Galleon',
+  customSkinTexture?: THREE.Texture | null
+): THREE.Group {
+  const group = new THREE.Group();
+
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0x78350f,
+    map: customSkinTexture || null,
+    roughness: 0.85,
+    metalness: 0.05,
+  });
+  const ironMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.4,
+    metalness: 0.7,
+  });
+
+  // Broken Keel & Ribs (Half Hull)
+  const hullLength = 7.0;
+  const ribCount = 6;
+  for (let i = 0; i < ribCount; i++) {
+    const z = (i / (ribCount - 1) - 0.5) * hullLength;
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(1.8 - Math.abs(z) * 0.15, 0.22, 6, 12, Math.PI * 0.9),
+      woodMat
+    );
+    arch.rotation.x = Math.PI / 2;
+    arch.rotation.y = 0.35; // tilted sunken angle
+    arch.position.set(0, 1.2, z);
+    group.add(arch);
+  }
+
+  // Heavy Sunken Anchor
+  const anchorShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.4, 8), ironMat);
+  anchorShaft.position.set(2.4, 0.6, 1.5);
+  anchorShaft.rotation.z = 0.6;
+  group.add(anchorShaft);
+
+  const anchorFluke = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.12, 6, 12, Math.PI), ironMat);
+  anchorFluke.position.set(3.1, 0.3, 1.5);
+  anchorFluke.rotation.x = Math.PI / 2;
+  group.add(anchorFluke);
+
+  // Mast Stump
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 3.6, 8), woodMat);
+  mast.position.set(-0.6, 1.8, -1.0);
+  mast.rotation.z = -0.4;
+  mast.rotation.x = 0.2;
+  group.add(mast);
+
+  const namePlate = createNameplate(name, 'Historic Ocean Relic');
+  namePlate.position.set(0, 4.2, 0);
+  namePlate.scale.set(3.2, 0.88, 1);
+  group.add(namePlate);
+
+  group.userData = { isShipwreck: true };
+  return group;
+}
+
+// -------------------------------------------------------------
+// New Whale & Marine Animal Procedural Rig Creators
+// -------------------------------------------------------------
+
+// Humpback Whale Rig
+export function createHumpbackRig(
+  name: string = 'Humpback Whale',
+  customSkinTexture?: THREE.Texture | null,
+  rotYOffset: number = 0
+): CreatureRig {
+  const root = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0x1e293b,
+    map: customSkinTexture || null,
+    roughness: 0.35,
+    metalness: 0.15,
+  });
+  if (customSkinTexture) {
+    customSkinTexture.colorSpace = THREE.SRGBColorSpace;
+    skinMat.needsUpdate = true;
+  }
+
+  // Broad rostrum & knobby body
+  const bodyGeo = new THREE.SphereGeometry(1.4, 16, 14);
+  bodyGeo.scale(0.9, 0.85, 2.5);
+  const bodyMesh = new THREE.Mesh(bodyGeo, skinMat);
+  root.add(bodyMesh);
+
+  // Long knobby pectoral flippers
+  const finGeo = new THREE.BoxGeometry(0.2, 1.8, 0.5);
+  finGeo.translate(0, -0.8, 0);
+  const leftFin = new THREE.Mesh(finGeo, skinMat);
+  leftFin.position.set(1.1, -0.2, 0.5);
+  leftFin.rotation.z = -0.6;
+  root.add(leftFin);
+
+  const rightFin = new THREE.Mesh(finGeo, skinMat);
+  rightFin.position.set(-1.1, -0.2, 0.5);
+  rightFin.rotation.z = 0.6;
+  root.add(rightFin);
+
+  // Tail & Flukes
+  const tail = new THREE.Group();
+  tail.position.set(0, 0, -2.4);
+  const tailGeo = new THREE.ConeGeometry(0.7, 2.0, 10);
+  tailGeo.rotateX(-Math.PI / 2);
+  const tailMesh = new THREE.Mesh(tailGeo, skinMat);
+  tail.add(tailMesh);
+
+  const flukes = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.15, 0.7), skinMat);
+  flukes.position.set(0, 0, -1.8);
+  tail.add(flukes);
+  root.add(tail);
+
+  const nameSprite = createNameplate(name, 'Gentle Cove Titan');
+  nameSprite.position.set(0, 3.2, 0);
+  root.add(nameSprite);
+
+  return {
+    root,
+    innerMesh: bodyMesh,
+    modelWrapper: root,
+    tail,
+    leftFin,
+    rightFin,
+    flukes,
+    nameSprite,
+    creatureType: 'humpback',
+    updateAnimation: (time: number, speedMultiplier: number) => {
+      const f = time * 3.5 * speedMultiplier;
+      tail.rotation.y = Math.sin(f) * 0.22;
+      leftFin.rotation.x = Math.sin(f * 0.8) * 0.18;
+      rightFin.rotation.x = Math.sin(f * 0.8) * 0.18;
+    },
+  };
+}
+
+// Beluga Whale Rig (White Arctic Melon Whale)
+export function createBelugaRig(
+  name: string = 'Beluga Whale',
+  customSkinTexture?: THREE.Texture | null
+): CreatureRig {
+  const root = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0xf8fafc,
+    map: customSkinTexture || null,
+    roughness: 0.2,
+    metalness: 0.05,
+  });
+  if (customSkinTexture) {
+    customSkinTexture.colorSpace = THREE.SRGBColorSpace;
+    skinMat.needsUpdate = true;
+  }
+
+  // Rounded body
+  const bodyGeo = new THREE.SphereGeometry(1.0, 16, 12);
+  bodyGeo.scale(0.8, 0.75, 2.0);
+  const bodyMesh = new THREE.Mesh(bodyGeo, skinMat);
+  root.add(bodyMesh);
+
+  // Bulbous Melon Forehead
+  const melonGeo = new THREE.SphereGeometry(0.65, 12, 10);
+  const melon = new THREE.Mesh(melonGeo, skinMat);
+  melon.position.set(0, 0.35, 1.4);
+  root.add(melon);
+
+  // Tail
+  const tail = new THREE.Group();
+  tail.position.set(0, 0, -1.9);
+  const tailGeo = new THREE.ConeGeometry(0.5, 1.6, 8);
+  tailGeo.rotateX(-Math.PI / 2);
+  const tailMesh = new THREE.Mesh(tailGeo, skinMat);
+  tail.add(tailMesh);
+
+  const flukes = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.5), skinMat);
+  flukes.position.set(0, 0, -1.4);
+  tail.add(flukes);
+  root.add(tail);
+
+  const nameSprite = createNameplate(name, 'Arctic Canaries');
+  nameSprite.position.set(0, 2.6, 0);
+  root.add(nameSprite);
+
+  return {
+    root,
+    innerMesh: bodyMesh,
+    modelWrapper: root,
+    tail,
+    flukes,
+    nameSprite,
+    creatureType: 'beluga',
+    updateAnimation: (time: number, speedMultiplier: number) => {
+      const f = time * 4.2 * speedMultiplier;
+      tail.rotation.y = Math.sin(f) * 0.25;
+      root.rotation.z = Math.sin(f * 0.5) * 0.06;
+    },
+  };
+}
+
+// Blue Whale Rig (Abyssal Titan)
+export function createBlueWhaleRig(
+  name: string = 'Titan Blue Whale',
+  customSkinTexture?: THREE.Texture | null
+): CreatureRig {
+  const root = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0x2563eb,
+    map: customSkinTexture || null,
+    roughness: 0.3,
+    metalness: 0.15,
+  });
+  if (customSkinTexture) {
+    customSkinTexture.colorSpace = THREE.SRGBColorSpace;
+    skinMat.needsUpdate = true;
+  }
+
+  // Colossal streamlined body
+  const bodyGeo = new THREE.SphereGeometry(1.6, 18, 14);
+  bodyGeo.scale(0.85, 0.75, 3.4);
+  const bodyMesh = new THREE.Mesh(bodyGeo, skinMat);
+  root.add(bodyMesh);
+
+  const tail = new THREE.Group();
+  tail.position.set(0, 0, -3.2);
+  const tailGeo = new THREE.ConeGeometry(0.8, 2.6, 10);
+  tailGeo.rotateX(-Math.PI / 2);
+  tail.add(new THREE.Mesh(tailGeo, skinMat));
+
+  const flukes = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 0.9), skinMat);
+  flukes.position.set(0, 0, -2.4);
+  tail.add(flukes);
+  root.add(tail);
+
+  const nameSprite = createNameplate(name, 'Abyssal Colossus');
+  nameSprite.position.set(0, 3.8, 0);
+  root.add(nameSprite);
+
+  return {
+    root,
+    innerMesh: bodyMesh,
+    modelWrapper: root,
+    tail,
+    flukes,
+    nameSprite,
+    creatureType: 'blueWhale',
+    updateAnimation: (time: number, speedMultiplier: number) => {
+      const f = time * 2.8 * speedMultiplier;
+      tail.rotation.y = Math.sin(f) * 0.18;
+    },
+  };
+}
+
+// Narwhal Rig (Unicorn Whale with spiraled tusk)
+export function createNarwhalRig(
+  name: string = 'Arctic Narwhal',
+  customSkinTexture?: THREE.Texture | null
+): CreatureRig {
+  const root = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0x475569,
+    map: customSkinTexture || null,
+    roughness: 0.35,
+    metalness: 0.1,
+  });
+  const hornMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xfef08a,
+    emissiveIntensity: 0.3,
+    roughness: 0.15,
+  });
+
+  const bodyGeo = new THREE.SphereGeometry(1.0, 16, 12);
+  bodyGeo.scale(0.75, 0.7, 2.2);
+  const bodyMesh = new THREE.Mesh(bodyGeo, skinMat);
+  root.add(bodyMesh);
+
+  // Long spiral unicorn tusk
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 2.4, 8), hornMat);
+  horn.rotation.x = Math.PI / 2;
+  horn.position.set(0, 0.15, 3.2);
+  root.add(horn);
+
+  const tail = new THREE.Group();
+  tail.position.set(0, 0, -2.1);
+  const tailGeo = new THREE.ConeGeometry(0.5, 1.8, 8);
+  tailGeo.rotateX(-Math.PI / 2);
+  tail.add(new THREE.Mesh(tailGeo, skinMat));
+
+  const flukes = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.55), skinMat);
+  flukes.position.set(0, 0, -1.6);
+  tail.add(flukes);
+  root.add(tail);
+
+  const nameSprite = createNameplate(name, 'Legendary Unicorn Whale');
+  nameSprite.position.set(0, 2.8, 0);
+  root.add(nameSprite);
+
+  return {
+    root,
+    innerMesh: bodyMesh,
+    modelWrapper: root,
+    tail,
+    flukes,
+    nameSprite,
+    creatureType: 'narwhal',
+    updateAnimation: (time: number, speedMultiplier: number) => {
+      const f = time * 4.0 * speedMultiplier;
+      tail.rotation.y = Math.sin(f) * 0.24;
+    },
+  };
+}
+
+// Sea Turtle Rig (Graceful glider with shell & flippers)
+export function createTurtleRig(
+  name: string = 'Ancient Sea Turtle',
+  customSkinTexture?: THREE.Texture | null
+): CreatureRig {
+  const root = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0x065f46,
+    map: customSkinTexture || null,
+    roughness: 0.5,
+    metalness: 0.1,
+  });
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: 0x10b981,
+    roughness: 0.4,
+  });
+
+  // Carapace Shell Dome
+  const shellGeo = new THREE.SphereGeometry(1.1, 14, 10);
+  shellGeo.scale(1.0, 0.45, 1.3);
+  const shellMesh = new THREE.Mesh(shellGeo, shellMat);
+  root.add(shellMesh);
+
+  // Turtle Head
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), skinMat);
+  head.position.set(0, 0.05, 1.45);
+  root.add(head);
+
+  // Big Front Swimming Flippers
+  const flipperGeo = new THREE.BoxGeometry(1.2, 0.08, 0.45);
+  flipperGeo.translate(0.5, 0, 0);
+  const leftFlipper = new THREE.Mesh(flipperGeo, skinMat);
+  leftFlipper.position.set(0.7, -0.1, 0.6);
+  leftFlipper.rotation.y = 0.4;
+  root.add(leftFlipper);
+
+  const rightFlipper = new THREE.Mesh(flipperGeo, skinMat);
+  rightFlipper.position.set(-0.7, -0.1, 0.6);
+  rightFlipper.rotation.y = Math.PI - 0.4;
+  root.add(rightFlipper);
+
+  const nameSprite = createNameplate(name, 'Cove Glider');
+  nameSprite.position.set(0, 2.2, 0);
+  root.add(nameSprite);
+
+  return {
+    root,
+    innerMesh: shellMesh,
+    modelWrapper: root,
+    nameSprite,
+    creatureType: 'turtle',
+    updateAnimation: (time: number, speedMultiplier: number) => {
+      const f = time * 3.0 * speedMultiplier;
+      leftFlipper.rotation.z = Math.sin(f) * 0.4;
+      rightFlipper.rotation.z = -Math.sin(f) * 0.4;
+    },
+  };
 }
 

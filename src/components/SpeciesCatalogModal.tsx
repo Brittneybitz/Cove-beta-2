@@ -137,11 +137,11 @@ export const SpeciesCatalogModal: React.FC<SpeciesCatalogModalProps> = ({ isOpen
           </button>
         </div>
 
-        {/* Tab switcher */}
-        <div className="flex border-b border-slate-700/80 px-6 bg-slate-950/40 gap-4">
+        {/* Tab switcher (Scrollable & Bigger) */}
+        <div className="flex border-b border-slate-700/80 px-6 bg-slate-950/40 gap-4 overflow-x-auto scrollbar-thin scrollbar-thumb-cyan-500/30">
           <button
             onClick={() => setActiveTab('species')}
-            className={`py-3 px-3 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
+            className={`py-3.5 px-4 text-sm font-bold border-b-2 transition flex items-center gap-2 shrink-0 whitespace-nowrap ${
               activeTab === 'species'
                 ? 'border-cyan-400 text-cyan-300'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -152,7 +152,7 @@ export const SpeciesCatalogModal: React.FC<SpeciesCatalogModalProps> = ({ isOpen
           </button>
           <button
             onClick={() => setActiveTab('breeding')}
-            className={`py-3 px-3 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
+            className={`py-3.5 px-4 text-sm font-bold border-b-2 transition flex items-center gap-2 shrink-0 whitespace-nowrap ${
               activeTab === 'breeding'
                 ? 'border-pink-400 text-pink-300'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -166,17 +166,17 @@ export const SpeciesCatalogModal: React.FC<SpeciesCatalogModalProps> = ({ isOpen
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {activeTab === 'species' && (
             <div className="space-y-4">
-              {/* Filter pills */}
+              {/* Filter pills (Scrollable & Bigger) */}
               <div className="flex flex-wrap gap-2 items-center justify-between">
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-cyan-500/30">
                   {['all', 'common', 'uncommon', 'rare', 'legendary', 'mythic'].map((tier) => (
                     <button
                       key={tier}
                       onClick={() => setSelectedRarity(tier)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold capitalize transition ${
+                      className={`h-9 px-3.5 rounded-full text-xs font-bold capitalize transition shrink-0 whitespace-nowrap border ${
                         selectedRarity === tier
-                          ? 'bg-cyan-500 text-slate-950 font-bold'
-                          : 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                          ? 'bg-cyan-500 text-slate-950 border-cyan-400 font-bold shadow-md'
+                          : 'bg-slate-800 text-slate-300 hover:text-white border-slate-700'
                       }`}
                     >
                       {tier} {tier === 'rare' && '✨'} {tier === 'legendary' && '🌟'}

@@ -1,4 +1,11 @@
 import { playCustomCryIfAvailable, CryEmotion } from '../services/customCryStorage';
+import {
+  playCustomSound,
+  playCustomRaveMusic,
+  stopCustomRaveMusic,
+  playCustomBgm,
+  stopCustomBgm,
+} from '../services/customSoundStorage';
 
 class SoundManager {
   private ctx: AudioContext | null = null;
@@ -36,10 +43,16 @@ class SoundManager {
 
   public startOceanAmbientMusic() {
     if (this.ambientActive) return;
+    this.ambientActive = true;
+
+    // Check if user uploaded a custom ambient MP3 track
+    if (playCustomBgm(this.muted ? 0 : 0.65)) {
+      return;
+    }
+
     this.initCtx();
     if (!this.ctx) return;
 
-    this.ambientActive = true;
     this.ambientGain = this.ctx.createGain();
     this.ambientGain.gain.setValueAtTime(this.muted ? 0 : 0.01, this.ctx.currentTime);
     this.ambientGain.gain.linearRampToValueAtTime(this.muted ? 0 : 0.12, this.ctx.currentTime + 3.0);
@@ -106,6 +119,7 @@ class SoundManager {
   }
 
   public stopOceanAmbientMusic() {
+    stopCustomBgm();
     if (!this.ambientActive) return;
     if (this.ambientGain && this.ctx) {
       this.ambientGain.gain.linearRampToValueAtTime(0.001, this.ctx.currentTime + 1.5);
@@ -183,6 +197,10 @@ class SoundManager {
 
   // Sparkling level-up fanfare
   public playLevelUpFanfare() {
+    this.playFanfare();
+  }
+
+  public playFanfare() {
     if (this.muted) return;
     this.initCtx();
     if (!this.ctx) return;
@@ -252,6 +270,74 @@ class SoundManager {
       osc.start(t);
       vibrato.stop(t + 0.38);
       osc.stop(t + 0.38);
+    });
+  }
+
+  public playCoinChime() {
+    if (this.muted) return;
+    if (playCustomSound('coin_chime')) return;
+    this.initCtx();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    [987.77, 1318.51].forEach((freq, i) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const t = now + i * 0.07;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+
+      gain.gain.setValueAtTime(0.18, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+
+  public playCourtGavel() {
+    if (this.muted) return;
+    if (playCustomSound('court_gavel')) return;
+    this.playAttackCrash();
+  }
+
+  public playJailSiren() {
+    if (this.muted) return;
+    if (playCustomSound('jail_siren')) return;
+
+    this.initCtx();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const tones = [960, 770, 960, 770, 960, 770];
+    tones.forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      const t = now + idx * 0.28;
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(freq * 1.2, t);
+      filter.Q.value = 3.0;
+
+      gain.gain.setValueAtTime(0.25, t);
+      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.26);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(t);
+      osc.stop(t + 0.27);
     });
   }
 
@@ -715,6 +801,139 @@ class SoundManager {
 
   public playWildEncounterAlert() {
     this.playAttackCrash();
+  }
+
+  private sandstormTimer: number | null = null;
+  private isSandstormActive = false;
+
+  public startSandstormRave() {
+    if (this.muted) return;
+    if (this.isSandstormActive) return;
+
+    this.isSandstormActive = true;
+
+    // Check if user uploaded a custom MP3 rave track
+    if (playCustomRaveMusic(this.muted ? 0 : 0.85)) {
+      return;
+    }
+
+    this.initCtx();
+    if (!this.ctx) return;
+
+    const ctx = this.ctx;
+    const tempo = 136; // Iconic Sandstorm BPM
+    const stepDuration = 60 / tempo / 4; // 16th note ~ 0.1103s
+
+    const B4 = 493.88;
+    const D5 = 587.33;
+    const E5 = 659.25;
+    const A4 = 440.00;
+    const R = 0;
+
+    // Iconic 64-step Darude Sandstorm 16th note pattern
+    const pattern = [
+      B4, B4, B4, B4, B4,  R, B4, B4, B4, B4, B4,  R, B4,  R, D5,  R,
+      B4, B4, B4, B4, B4,  R, B4, B4, B4, B4, B4,  R, B4,  R, E5,  R,
+      B4, B4, B4, B4, B4,  R, B4, B4, B4, B4, B4,  R, B4,  R, D5,  R,
+      A4, A4, A4, A4, A4,  R, A4, A4, A4, A4, A4,  R, A4,  R, B4,  R,
+    ];
+
+    let currentStep = 0;
+    const scheduleAheadTime = 0.25;
+    let nextStepTime = ctx.currentTime + 0.05;
+
+    const scheduleNotes = () => {
+      if (!this.isSandstormActive || !this.ctx) return;
+
+      while (nextStepTime < ctx.currentTime + scheduleAheadTime) {
+        const stepIdx = currentStep % pattern.length;
+        const noteFreq = pattern[stepIdx];
+        const t = nextStepTime;
+
+        // 1. Synth Lead Note
+        if (noteFreq > 0) {
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(noteFreq, t);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(2800, t);
+          filter.frequency.exponentialRampToValueAtTime(750, t + stepDuration * 0.9);
+          filter.Q.value = 5.5;
+
+          gain.gain.setValueAtTime(0.24, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + stepDuration * 0.88);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start(t);
+          osc.stop(t + stepDuration * 0.9);
+        }
+
+        // 2. Punchy 4-on-the-Floor Kick Drum on quarter notes
+        if (currentStep % 4 === 0) {
+          const kickOsc = ctx.createOscillator();
+          const kickGain = ctx.createGain();
+
+          kickOsc.type = 'sine';
+          kickOsc.frequency.setValueAtTime(145, t);
+          kickOsc.frequency.exponentialRampToValueAtTime(40, t + 0.09);
+
+          kickGain.gain.setValueAtTime(0.38, t);
+          kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+
+          kickOsc.connect(kickGain);
+          kickGain.connect(ctx.destination);
+
+          kickOsc.start(t);
+          kickOsc.stop(t + 0.13);
+        }
+
+        // 3. Crisp Off-Beat Sizzle Hi-Hat
+        if (currentStep % 4 === 2) {
+          const hatOsc = ctx.createOscillator();
+          const hatGain = ctx.createGain();
+          const hatFilter = ctx.createBiquadFilter();
+
+          hatOsc.type = 'square';
+          hatOsc.frequency.setValueAtTime(8000 + Math.random() * 2000, t);
+
+          hatFilter.type = 'highpass';
+          hatFilter.frequency.setValueAtTime(6500, t);
+
+          hatGain.gain.setValueAtTime(0.12, t);
+          hatGain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+
+          hatOsc.connect(hatFilter);
+          hatFilter.connect(hatGain);
+          hatGain.connect(ctx.destination);
+
+          hatOsc.start(t);
+          hatOsc.stop(t + 0.05);
+        }
+
+        currentStep++;
+        nextStepTime += stepDuration;
+      }
+
+      this.sandstormTimer = window.setTimeout(scheduleNotes, 40);
+    };
+
+    scheduleNotes();
+  }
+
+  public stopSandstormRave() {
+    this.isSandstormActive = false;
+    stopCustomRaveMusic();
+    if (this.sandstormTimer !== null) {
+      clearTimeout(this.sandstormTimer);
+      this.sandstormTimer = null;
+    }
   }
 }
 

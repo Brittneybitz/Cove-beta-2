@@ -1,6 +1,24 @@
 import { CreatureType } from '../types/game';
 
-export type ModelTarget = CreatureType | 'fish';
+export type WorldSceneryTarget = 'house' | 'kelp' | 'coral' | 'memorial' | 'shipwreck' | 'gem' | 'sandFloor';
+export type ModelTarget = CreatureType | 'fish' | WorldSceneryTarget;
+
+export interface SandFloorPreset {
+  id: string;
+  name: string;
+  color: string;
+  repeat: number;
+  roughness: number;
+  description: string;
+}
+
+export const SAND_FLOOR_PRESETS: SandFloorPreset[] = [
+  { id: 'golden', name: 'Golden Tropical Sand', color: '#fef08a', repeat: 10, roughness: 0.85, description: 'Sun-drenched Caribbean gold seabed ripples' },
+  { id: 'abyssal', name: 'Deep Abyssal White', color: '#f8fafc', repeat: 12, roughness: 0.75, description: 'Fine silica powdered white oceanic floor' },
+  { id: 'teal', name: 'Bioluminescent Lagoon', color: '#38bdf8', repeat: 8, roughness: 0.65, description: 'Glowing turquoise phytoplankton sand bed' },
+  { id: 'volcanic', name: 'Volcanic Basalt Sand', color: '#1e293b', repeat: 14, roughness: 0.95, description: 'Dark obsidian geothermal volcanic sand' },
+  { id: 'pink', name: 'Coral Pink Shell Sand', color: '#f472b6', repeat: 10, roughness: 0.8, description: 'Crushed pink sea shells and rosy quartz sand' },
+];
 
 export interface CustomModelConfig {
   target: ModelTarget;

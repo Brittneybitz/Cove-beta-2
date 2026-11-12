@@ -376,6 +376,41 @@ class OrganicAudioControllerService {
     };
   }
 
+  public addListener(
+    cb: (state: {
+      enabled: boolean;
+      aiState: 'idle' | 'busy' | 'off';
+      fileName: string | null;
+      logs: ControllerLogEntry[];
+    }) => void
+  ) {
+    const notify = () => {
+      cb({
+        enabled: this.getIsEnabled(),
+        aiState: this.getAiState(),
+        fileName: this.getLoadedFileName(),
+        logs: this.getLogs(),
+      });
+    };
+    notify();
+    const unsubState = this.subscribeState(notify);
+    const unsubLogs = this.subscribeLogs(() => notify());
+    return () => {
+      unsubState();
+      unsubLogs();
+    };
+  }
+
+  public async resetToDefaultSample() {
+    this.ensureContext();
+    try {
+      const db = await this.openDB();
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete('primary_organic_cry');
+    } catch {}
+    await this.generateSyntheticOrganicBuffer();
+  }
+
   private notifyState() {
     this.stateSubscribers.forEach((s) => s());
   }

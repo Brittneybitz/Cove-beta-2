@@ -265,8 +265,8 @@ export const WhaleCryStudioModal: React.FC<WhaleCryStudioModalProps> = ({
           </button>
         </div>
 
-        {/* Emotion Category Tabs */}
-        <div className="flex gap-2 overflow-x-auto py-3 border-b border-slate-800 scrollbar-thin">
+        {/* Emotion Category Tabs (Scrollable & Bigger) */}
+        <div className="flex gap-2.5 overflow-x-auto py-3 border-b border-slate-800 scrollbar-thin scrollbar-thumb-cyan-500/30">
           {CRY_EMOTION_METAS.map((m) => {
             const hasCustom = Boolean(cries[m.emotion]);
             const isActive = activeTab === m.emotion;
@@ -274,16 +274,16 @@ export const WhaleCryStudioModal: React.FC<WhaleCryStudioModalProps> = ({
               <button
                 key={m.emotion}
                 onClick={() => setActiveTab(m.emotion)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition border ${
+                className={`flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition shrink-0 border ${
                   isActive
-                    ? 'bg-cyan-600 text-white border-cyan-300 shadow-md'
-                    : 'bg-slate-800/80 text-slate-300 border-slate-700/60 hover:bg-slate-800'
+                    ? 'bg-cyan-600 text-white border-cyan-300 shadow-md ring-2 ring-cyan-400/40 scale-[1.02]'
+                    : 'bg-slate-800/80 text-slate-300 border-slate-700/60 hover:bg-slate-800 hover:text-white'
                 }`}
               >
-                <span>{m.icon}</span>
-                <span>{m.label.split(' ')[0]}</span>
+                <span className="text-base">{m.icon}</span>
+                <span>{m.label}</span>
                 {hasCustom && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="Custom Voice Loaded" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" title="Custom Voice Loaded" />
                 )}
               </button>
             );

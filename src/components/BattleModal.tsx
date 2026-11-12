@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { BattleState, CaughtCreature } from '../types/game';
+import { BattleState, CaughtCreature, Inventory } from '../types/game';
 import { soundManager } from '../audio/soundManager';
-import { Shield, Sparkles, Waves, Music, ArrowRight, X, ChevronDown, ChevronUp, Award } from 'lucide-react';
+import { Shield, Sparkles, Waves, Music, ArrowRight, X, ChevronDown, ChevronUp, Award, Zap, Heart } from 'lucide-react';
 
 interface BattleModalProps {
   battleState: BattleState;
@@ -12,7 +12,21 @@ interface BattleModalProps {
   standardFlutes: number;
   silverFlutes: number;
   goldenFlutes: number;
-  onAction: (action: 'splash' | 'crash' | 'guard' | 'catch' | 'flee', fluteType?: 'standard' | 'silver' | 'golden') => void;
+  inventory?: Inventory;
+  onAction: (
+    action:
+      | 'splash'
+      | 'crash'
+      | 'guard'
+      | 'catch'
+      | 'flee'
+      | 'power_kelp'
+      | 'iron_shell'
+      | 'swift_fin'
+      | 'cake'
+      | 'fish',
+    fluteType?: 'standard' | 'silver' | 'golden'
+  ) => void;
   onClose: () => void;
   onCreatureCaught?: (creature: CaughtCreature) => void;
   playerScreenPos?: { x: number; y: number } | null;
@@ -27,6 +41,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   standardFlutes,
   silverFlutes,
   goldenFlutes,
+  inventory,
   onAction,
   onClose,
   playerScreenPos,
@@ -34,6 +49,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   const { enemy, playerHp, playerMaxHp, status, log, leveledUp, expGained } = battleState;
   const [shaking, setShaking] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [showItemMenu, setShowItemMenu] = useState(false);
 
   useEffect(() => {
     if (status === 'enemy_turn') {
@@ -292,7 +308,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       onAction('catch', 'standard');
                     }}
                     disabled={standardFlutes <= 0 || isBusy}
-                    className="flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[9px] font-bold bg-teal-800/80 hover:bg-teal-700 border border-teal-600/50 disabled:opacity-40 text-teal-200 truncate"
+                    className="flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[9px] font-bold bg-teal-800/80 hover:bg-teal-700 border border-teal-600/50 disabled:opacity-40 text-teal-200 truncate cursor-pointer"
                   >
                     <Music size={10} className="shrink-0" />
                     <span className="truncate">Std ({standardFlutes}) 40%</span>
@@ -304,7 +320,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       onAction('catch', 'silver');
                     }}
                     disabled={silverFlutes <= 0 || isBusy}
-                    className="flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[9px] font-bold bg-slate-700 hover:bg-slate-600 border border-slate-500/50 disabled:opacity-40 text-slate-200 truncate"
+                    className="flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[9px] font-bold bg-slate-700 hover:bg-slate-600 border border-slate-500/50 disabled:opacity-40 text-slate-200 truncate cursor-pointer"
                   >
                     <Music size={10} className="shrink-0" />
                     <span className="truncate">Silv ({silverFlutes}) 50%</span>
@@ -316,11 +332,83 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       onAction('catch', 'golden');
                     }}
                     disabled={goldenFlutes <= 0 || isBusy}
-                    className="flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[9px] font-black bg-amber-500 hover:bg-amber-400 border border-yellow-300 text-slate-950 shadow truncate"
+                    className="flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[9px] font-black bg-amber-500 hover:bg-amber-400 border border-yellow-300 text-slate-950 shadow truncate cursor-pointer"
                   >
                     <Music size={10} className="shrink-0" />
                     <span className="truncate">Gold ({goldenFlutes}) 80%</span>
                   </button>
+                </div>
+
+                {/* Stat-Raising Items & Healing Tray Toggle */}
+                <div className="pt-1">
+                  <button
+                    onClick={() => setShowItemMenu(!showItemMenu)}
+                    className="w-full flex items-center justify-between px-2 py-1 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg text-[9px] font-bold text-amber-300 transition cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1">
+                      <span>🎒</span>
+                      <span>Stat-Raising Items & Healing</span>
+                    </span>
+                    <span className="text-[8px]">{showItemMenu ? '▲ Hide' : '▼ Items'}</span>
+                  </button>
+
+                  {showItemMenu && (
+                    <div className="grid grid-cols-2 gap-1 mt-1 p-1 rounded-lg bg-slate-950/90 border border-slate-800 animate-in fade-in duration-150">
+                      <button
+                        onClick={() => {
+                          soundManager.playAttackCrash();
+                          onAction('power_kelp');
+                        }}
+                        disabled={(inventory?.powerKelp || 0) <= 0 || isBusy}
+                        className="flex items-center justify-between p-1 rounded bg-rose-950/60 hover:bg-rose-900 border border-rose-600/40 text-rose-200 text-[8px] font-bold disabled:opacity-30 cursor-pointer"
+                        title="Power Kelp: Raises Power stat and boosts strike damage (+18 ATK)"
+                      >
+                        <span>🌿 Power Kelp</span>
+                        <span className="font-mono">x{inventory?.powerKelp || 0}</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          soundManager.playFeed();
+                          onAction('iron_shell');
+                        }}
+                        disabled={(inventory?.ironShell || 0) <= 0 || isBusy}
+                        className="flex items-center justify-between p-1 rounded bg-teal-950/60 hover:bg-teal-900 border border-teal-600/40 text-teal-200 text-[8px] font-bold disabled:opacity-30 cursor-pointer"
+                        title="Iron Shell: Raises Defense stat and absorbs incoming damage"
+                      >
+                        <span>🛡️ Iron Shell</span>
+                        <span className="font-mono">x{inventory?.ironShell || 0}</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          soundManager.playCatchSuccess();
+                          onAction('swift_fin');
+                        }}
+                        disabled={(inventory?.swiftFin || 0) <= 0 || isBusy}
+                        className="flex items-center justify-between p-1 rounded bg-amber-950/60 hover:bg-amber-900 border border-amber-600/40 text-amber-200 text-[8px] font-bold disabled:opacity-30 cursor-pointer"
+                        title="Swift Fin: Raises Speed stat and delivers a swift double strike"
+                      >
+                        <span>⚡ Swift Fin</span>
+                        <span className="font-mono">x{inventory?.swiftFin || 0}</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          soundManager.playFeed();
+                          onAction('cake');
+                        }}
+                        disabled={((inventory?.cake || 0) <= 0 && (inventory?.fish || 0) <= 0) || isBusy}
+                        className="flex items-center justify-between p-1 rounded bg-pink-950/60 hover:bg-pink-900 border border-pink-600/40 text-pink-200 text-[8px] font-bold disabled:opacity-30 cursor-pointer"
+                        title="Cake/Fish: Heals HP in battle"
+                      >
+                        <span>🎂 Cake / Fish</span>
+                        <span className="font-mono">
+                          x{(inventory?.cake || 0) > 0 ? inventory?.cake : (inventory?.fish || 0)}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

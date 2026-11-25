@@ -86,7 +86,15 @@ export const WhaleChatModal: React.FC<WhaleChatModalProps> = ({
       }));
       soundManager.playEmotionCry(emotion);
     } catch {
-      alert('Error saving audio file. Please select a valid .mp3 or .wav file.');
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: 'err-' + Date.now(),
+          sender: 'oreo',
+          text: 'Oops! Could not read that audio file. Try a valid .mp3 or .wav file.',
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
     }
   };
 

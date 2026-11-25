@@ -32,7 +32,7 @@ import {
   loadTextureFromBuffer,
   loadTextureFromBase64,
 } from './customModelLoader';
-import { CustomModelConfig, ModelTarget } from '../services/customModelStorage';
+import { CustomModelConfig, ModelTarget, base64ToArrayBuffer } from '../services/customModelStorage';
 import {
   CameraViewMode,
   WildCreatureData,
@@ -99,7 +99,11 @@ interface OceanSceneProps {
   // Socio-Economic Whale Dialogue & Lavish Slacking
   onWhaleSpeak?: (bubble: WhaleSpeechBubbleData) => void;
   onCatchSlackingWorker?: (creatureId: string) => void;
+  // Ocean Current Force Vector (subtle constant drift applied to Orca & wild creatures)
+  currents?: { x: number; y: number; z: number };
 }
+
+const DEFAULT_OCEAN_CURRENTS = { x: 0, y: 0, z: 0 };
 
 export const OceanScene: React.FC<OceanSceneProps> = ({
   swimSpeed,
@@ -140,6 +144,7 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
   onOpenHouseInterior,
   onWhaleSpeak,
   onCatchSlackingWorker,
+  currents: currentsProp = DEFAULT_OCEAN_CURRENTS,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const parsedSceneCache = useRef<Record<string, THREE.Group>>({});
@@ -183,6 +188,7 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     workerCareTrigger,
     onWhaleSpeak,
     onCatchSlackingWorker,
+    currents: currentsProp,
   });
 
   useEffect(() => {
@@ -223,6 +229,7 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       workerCareTrigger,
       onWhaleSpeak,
       onCatchSlackingWorker,
+      currents: currentsProp,
     };
   }, [
     swimSpeed,
@@ -261,6 +268,7 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     workerCareTrigger,
     onWhaleSpeak,
     onCatchSlackingWorker,
+    currentsProp,
   ]);
 
   const sceneActionsRef = useRef<{
@@ -272,6 +280,10 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     updateSandFloorMaterial: () => void;
   } | null>(null);
 
+  const loadedModelSigs = useRef<Record<string, string>>({});
+  const loadedSkinSigs = useRef<Record<string, string>>({});
+  const pendingModelRefreshRef = useRef<boolean>(false);
+
   // Parse and cache any newly updated custom models and skin textures
   useEffect(() => {
     let cancelled = false;
@@ -281,94 +293,158 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       let changed = false;
 
       for (const target of targets) {
+        if (cancelled) return;
         const config = customModels[target];
         if (!config) continue;
 
-        // 1. Process custom skin textures if provided
-        try {
-          if (config.skinBuffer) {
-            const texture = await loadTextureFromBuffer(config.skinBuffer);
-            if (!cancelled) {
-              parsedTextureCache.current[target] = texture;
-              changed = true;
+        // 1. Process custom skin textures if provided (Buffer -> Base64 -> Project Asset URL)
+        const skinSig = `${config.skinFileName || ''}|${config.skinAssetUrl || ''}|${config.skinBase64 ? config.skinBase64.length : 0}|${config.skinBuffer ? config.skinBuffer.byteLength : 0}`;
+        if (loadedSkinSigs.current[target] !== skinSig) {
+          try {
+            let loadedTexture: THREE.Texture | null = null;
+            if (config.skinBuffer && config.skinBuffer.byteLength > 0) {
+              loadedTexture = await loadTextureFromBuffer(config.skinBuffer.slice(0));
+            } else if (config.skinBase64) {
+              loadedTexture = await loadTextureFromBase64(config.skinBase64);
+            } else if (config.skinAssetUrl) {
+              const loader = new THREE.TextureLoader();
+              loadedTexture = await new Promise<THREE.Texture>((res, rej) => {
+                loader.load(config.skinAssetUrl!, (t) => res(t), undefined, rej);
+              });
+              loadedTexture.colorSpace = THREE.SRGBColorSpace;
+              loadedTexture.wrapS = THREE.RepeatWrapping;
+              loadedTexture.wrapT = THREE.RepeatWrapping;
+              loadedTexture.needsUpdate = true;
             }
-          } else if (config.skinBase64) {
-            const texture = await loadTextureFromBase64(config.skinBase64);
-            if (!cancelled) {
-              parsedTextureCache.current[target] = texture;
+
+            if (cancelled) return;
+
+            if (loadedTexture) {
+              parsedTextureCache.current[target] = loadedTexture;
+              loadedSkinSigs.current[target] = skinSig;
               changed = true;
+            } else {
+              if (parsedTextureCache.current[target]) {
+                delete parsedTextureCache.current[target];
+                changed = true;
+              }
+              loadedSkinSigs.current[target] = skinSig;
             }
-          } else if (!config.skinFileName && parsedTextureCache.current[target]) {
-            delete parsedTextureCache.current[target];
-            changed = true;
+          } catch {
+            // texture loading error fallback (do not poison signature on transient failure)
           }
-        } catch {
-          // texture loading error fallback
         }
 
         // 2. Process custom 3D models
+        const modelSig = `${config.sourceType}|${config.fileName || ''}|${config.url || ''}|${config.assetUrl || ''}|${config.base64Data ? config.base64Data.length : 0}|${config.fileBuffer ? config.fileBuffer.byteLength : 0}`;
+
         if (config.sourceType === 'default') {
           if (parsedSceneCache.current[target]) {
             delete parsedSceneCache.current[target];
             changed = true;
           }
-          continue;
-        }
+          loadedModelSigs.current[target] = modelSig;
+        } else {
+          const isImageFile = !!(
+            (config.fileName && /\.(png|jpe?g|webp|gif)$/i.test(config.fileName)) ||
+            (config.assetUrl && /\.(png|jpe?g|webp|gif)$/i.test(config.assetUrl)) ||
+            (config.url && /\.(png|jpe?g|webp)$/i.test(config.url))
+          );
+          const hasCachedAsset = isImageFile
+            ? Boolean(parsedTextureCache.current[target])
+            : Boolean(parsedSceneCache.current[target]);
 
-        try {
-          if (config.sourceType === 'file' && config.fileBuffer) {
-            // Check if file is actually an image skin uploaded into model slot
-            const isImage = config.fileName && /\.(png|jpe?g|webp|gif)$/i.test(config.fileName);
-            if (isImage) {
-              const texture = await loadTextureFromBuffer(config.fileBuffer);
-              if (!cancelled) {
-                parsedTextureCache.current[target] = texture;
+          if (loadedModelSigs.current[target] !== modelSig || !hasCachedAsset) {
+            try {
+              let parsedScene: THREE.Group | null = null;
+              let parsedImageTexture: THREE.Texture | null = null;
+
+              if (config.sourceType === 'file') {
+                let effectiveBuffer = config.fileBuffer;
+                if ((!effectiveBuffer || effectiveBuffer.byteLength === 0) && config.base64Data) {
+                  try {
+                    effectiveBuffer = base64ToArrayBuffer(config.base64Data);
+                  } catch {}
+                }
+
+                const isImage = !!(config.fileName && /\.(png|jpe?g|webp|gif)$/i.test(config.fileName));
+                if (effectiveBuffer && effectiveBuffer.byteLength > 0) {
+                  if (isImage) {
+                    parsedImageTexture = await loadTextureFromBuffer(effectiveBuffer.slice(0));
+                  } else {
+                    try {
+                      parsedScene = await parseGLTFBuffer(effectiveBuffer.slice(0));
+                    } catch (bufErr) {
+                      if (config.assetUrl) {
+                        parsedScene = await loadGLTFUrl(config.assetUrl);
+                      } else {
+                        throw bufErr;
+                      }
+                    }
+                  }
+                } else if (config.assetUrl) {
+                  if (/\.(png|jpe?g|webp|gif)$/i.test(config.assetUrl)) {
+                    const loader = new THREE.TextureLoader();
+                    parsedImageTexture = await new Promise<THREE.Texture>((res, rej) => {
+                      loader.load(config.assetUrl!, (t) => res(t), undefined, rej);
+                    });
+                    parsedImageTexture.colorSpace = THREE.SRGBColorSpace;
+                  } else {
+                    parsedScene = await loadGLTFUrl(config.assetUrl);
+                  }
+                }
+              } else if (config.sourceType === 'url' && config.url) {
+                if (/\.(png|jpe?g|webp)$/i.test(config.url)) {
+                  const loader = new THREE.TextureLoader();
+                  parsedImageTexture = await new Promise<THREE.Texture>((res, rej) => {
+                    loader.load(config.url!, (t) => res(t), undefined, rej);
+                  });
+                  parsedImageTexture.colorSpace = THREE.SRGBColorSpace;
+                } else {
+                  parsedScene = await loadGLTFUrl(config.url);
+                }
+              }
+
+              if (cancelled) return;
+
+              if (parsedImageTexture) {
+                parsedTextureCache.current[target] = parsedImageTexture;
+                loadedModelSigs.current[target] = modelSig;
+                changed = true;
+              } else if (parsedScene) {
+                parsedSceneCache.current[target] = parsedScene;
+                loadedModelSigs.current[target] = modelSig;
                 changed = true;
               }
-            } else {
-              const scene = await parseGLTFBuffer(config.fileBuffer);
-              if (!cancelled) {
-                parsedSceneCache.current[target] = scene;
-                changed = true;
-              }
-            }
-          } else if (config.sourceType === 'url' && config.url) {
-            if (/\.(png|jpe?g|webp)$/i.test(config.url)) {
-              const loader = new THREE.TextureLoader();
-              const texture = await new Promise<THREE.Texture>((res, rej) => {
-                loader.load(config.url!, (t) => res(t), undefined, rej);
-              });
-              texture.colorSpace = THREE.SRGBColorSpace;
-              if (!cancelled) {
-                parsedTextureCache.current[target] = texture;
-                changed = true;
-              }
-            } else {
-              const scene = await loadGLTFUrl(config.url);
-              if (!cancelled) {
-                parsedSceneCache.current[target] = scene;
-                changed = true;
-              }
+            } catch (err) {
+              console.warn(`[OceanScene] Failed loading custom model for ${target}:`, err);
             }
           }
-        } catch {
-          // Fallback if parsing fails
         }
-        // Check if transform configs (scale, offsetY, rotationY) changed
+
+        if (cancelled) return;
+
+        // Check if transform configs (scale, offsetY, rotationY, skin, source) changed
         const prevSig = prevConfigSignatures.current[target];
-        const curSig = `${config.sourceType}-${config.scale}-${config.offsetY}-${config.rotationY}-${config.skinFileName || ''}`;
-        if (prevSig !== undefined && prevSig !== curSig) {
+        const curSig = `${config.sourceType}-${config.scale}-${config.offsetY}-${config.rotationY || 0}-${config.skinFileName || ''}-${config.fileName || ''}-${config.url || ''}-${config.assetUrl || ''}-${config.lastUpdated || 0}`;
+        if (prevSig !== curSig) {
           changed = true;
         }
         prevConfigSignatures.current[target] = curSig;
       }
 
-      if (changed && sceneActionsRef.current && !cancelled) {
-        sceneActionsRef.current.rebuildRigs();
-        sceneActionsRef.current.syncHouses();
-        sceneActionsRef.current.syncWorldItems();
-        sceneActionsRef.current.syncFish();
-        sceneActionsRef.current.updateSandFloorMaterial();
+      if (changed && !cancelled) {
+        propsRef.current.customModels = customModels;
+        if (sceneActionsRef.current) {
+          pendingModelRefreshRef.current = false;
+          sceneActionsRef.current.rebuildRigs();
+          sceneActionsRef.current.syncHouses();
+          sceneActionsRef.current.syncWorldItems();
+          sceneActionsRef.current.syncFish();
+          sceneActionsRef.current.updateSandFloorMaterial();
+        } else {
+          pendingModelRefreshRef.current = true;
+        }
       }
     };
 
@@ -799,9 +875,10 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       speed: number;
       radius: number;
       y: number;
+      centerZ: number;
     }
     const fishList: SchoolFish[] = [];
-    const fishCount = 14;
+    const fishCount = 16;
     const schoolingFishGroup = new THREE.Group();
     scene.add(schoolingFishGroup);
 
@@ -823,23 +900,26 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
           fishMesh = createFishMesh(cachedFishTexture);
         }
 
+        fishMesh.visible = true;
         fishMesh.userData = { isFish: true };
         fishMesh.traverse((child) => {
           child.userData = { isFish: true };
         });
 
         const angle = (i / fishCount) * Math.PI * 2;
-        const radius = 9 + (i % 3) * 2.5;
-        const y = -3 + (i % 5) * 1.5;
+        const radius = 5.5 + (i % 4) * 1.8;
+        const y = -0.8 + (i % 5) * 1.15;
+        const centerZ = 4.5;
 
-        fishMesh.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+        fishMesh.position.set(Math.cos(angle) * radius, y, centerZ + Math.sin(angle) * radius);
         schoolingFishGroup.add(fishMesh);
         fishList.push({
           mesh: fishMesh,
           angle,
-          speed: 0.8 + (i % 4) * 0.25,
+          speed: 0.65 + (i % 4) * 0.2,
           radius,
           y,
+          centerZ,
         });
       }
     };
@@ -883,6 +963,7 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       depthWrite: false,
     });
     const bubbleParticles = new THREE.Points(bubbleGeo, bubbleMat);
+    bubbleParticles.visible = false;
     scene.add(bubbleParticles);
 
     // Heart Emote Sprite Helper
@@ -984,6 +1065,7 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       speed: number;
       radius: number;
       y: number;
+      driftOffset: THREE.Vector3;
       sparkles?: THREE.Points;
     }
     const wildCreatures: ActiveWild[] = [];
@@ -1084,16 +1166,23 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
         );
       }
 
-      if (type === 'orca') return createOrcaRig(name, cachedTexture);
-      if (type === 'humpback') return createHumpbackRig(name, cachedTexture);
-      if (type === 'beluga') return createBelugaRig(name, cachedTexture);
-      if (type === 'blueWhale') return createBlueWhaleRig(name, cachedTexture);
-      if (type === 'narwhal') return createNarwhalRig(name, cachedTexture);
-      if (type === 'turtle') return createTurtleRig(name, cachedTexture);
-      if (type === 'dolphin') return createDolphinRig(name, cachedTexture);
-      if (type === 'hammerhead') return createSharkRig('hammerhead', name, cachedTexture);
-      if (type === 'manta') return createMantaRig(name, cachedTexture);
-      return createSharkRig('shark', name, cachedTexture);
+      const rotY = customConfig?.rotationY || 0;
+      let rig: CreatureRig;
+      if (type === 'orca') rig = createOrcaRig(name, cachedTexture, rotY);
+      else if (type === 'humpback') rig = createHumpbackRig(name, cachedTexture, rotY);
+      else if (type === 'beluga') rig = createBelugaRig(name, cachedTexture);
+      else if (type === 'blueWhale') rig = createBlueWhaleRig(name, cachedTexture);
+      else if (type === 'narwhal') rig = createNarwhalRig(name, cachedTexture);
+      else if (type === 'turtle') rig = createTurtleRig(name, cachedTexture);
+      else if (type === 'dolphin') rig = createDolphinRig(name, cachedTexture);
+      else if (type === 'hammerhead') rig = createSharkRig('hammerhead', name, cachedTexture);
+      else if (type === 'manta') rig = createMantaRig(name, cachedTexture);
+      else rig = createSharkRig('shark', name, cachedTexture);
+
+      if (rotY && rig.setRotationYOffset) {
+        rig.setRotationYOffset(rotY);
+      }
+      return rig;
     };
 
     // -------------------------------------------------------------
@@ -1337,6 +1426,7 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
         speed,
         radius,
         y,
+        driftOffset: new THREE.Vector3(),
         sparkles,
       });
 
@@ -1351,6 +1441,12 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
         spawnWildCreature();
       }
     }, 18000);
+
+    // Battle Opponent Rig Container
+    const battleOpponentGroup = new THREE.Group();
+    scene.add(battleOpponentGroup);
+    let activeBattleRig: CreatureRig | null = null;
+    let lastBattleEnemyId: string | null = null;
 
     sceneActionsRef.current = {
       spawnWildCreature,
@@ -1371,6 +1467,18 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
           }
           scene.add(wild.rig.root);
         }
+
+        // Rebuild all active Overworld Tycoon worker whales so custom models/skins reflect immediately
+        const workerSnapshot = Array.from(activeWorkersMap.values());
+        for (const w of workerSnapshot) {
+          workersGroup.remove(w.rig.root);
+        }
+        activeWorkersMap.clear();
+        syncOverworldWorkers();
+
+        // Force battle rig refresh if battle is currently active
+        lastBattleEnemyId = null;
+
         syncWorldItems();
         syncFish();
         updateSandFloorMaterial();
@@ -1380,6 +1488,11 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       syncFish,
       updateSandFloorMaterial,
     };
+
+    if (pendingModelRefreshRef.current) {
+      pendingModelRefreshRef.current = false;
+      sceneActionsRef.current.rebuildRigs();
+    }
 
     // 12. Raycasting & Interaction
     const raycaster = new THREE.Raycaster();
@@ -1588,12 +1701,6 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     shieldMesh.visible = false;
     scene.add(shieldMesh);
 
-    // Battle Opponent Rig Container
-    const battleOpponentGroup = new THREE.Group();
-    scene.add(battleOpponentGroup);
-    let activeBattleRig: CreatureRig | null = null;
-    let lastBattleEnemyId: string | null = null;
-
     // Minecraft Controls State
     const keysPressed: Record<string, boolean> = {};
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1612,6 +1719,14 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     let camPitch = 0.08;
     const playerSwimPos = new THREE.Vector3(0, 3.2, 16);
     const companionSwimPos = new THREE.Vector3(0, 2.0, 8);
+    // Ocean currents field: subtle constant force vector simulating oceanic drift
+    const currents = new THREE.Vector3(
+      DEFAULT_OCEAN_CURRENTS.x,
+      DEFAULT_OCEAN_CURRENTS.y,
+      DEFAULT_OCEAN_CURRENTS.z
+    );
+    const orcaCurrentOffset = new THREE.Vector3();
+    const _zeroVec3 = new THREE.Vector3(0, 0, 0);
     const normMousePos = { x: 0, y: 0 };
     let lastPetTime = 0;
 
@@ -1635,15 +1750,19 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
     let lastTouchLookY = 0;
 
     const updateNormMouse = (clientX: number, clientY: number) => {
-      normMousePos.x = (clientX / window.innerWidth) * 2 - 1;
-      normMousePos.y = -(clientY / window.innerHeight) * 2 + 1;
+      const rect = domEl.getBoundingClientRect();
+      const w = rect.width || window.innerWidth;
+      const h = rect.height || window.innerHeight;
+      normMousePos.x = ((clientX - rect.left) / w) * 2 - 1;
+      normMousePos.y = -((clientY - rect.top) / h) * 2 + 1;
     };
 
     const handleTouchStart = (e: TouchEvent) => {
+      const rect = domEl.getBoundingClientRect();
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
         updateNormMouse(t.clientX, t.clientY);
-        if (t.clientX > window.innerWidth * 0.38 && touchLookId === null) {
+        if (t.clientX - rect.left > rect.width * 0.35 && touchLookId === null) {
           touchLookId = t.identifier;
           lastTouchLookX = t.clientX;
           lastTouchLookY = t.clientY;
@@ -1767,6 +1886,7 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
 
     const tick = () => {
       const delta = clock.getDelta();
+      const safeDelta = Math.min(delta, 0.1);
       const time = clock.getElapsedTime();
       tickFrameCounter++;
       const curSpeed = propsRef.current.swimSpeed;
@@ -1775,6 +1895,11 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
       const bState = propsRef.current.battleState;
       const isBattling = !!(bState && bState.active && bState.enemy);
       const scheme = propsRef.current.controlScheme || 'minecraft';
+
+      // Sync ocean currents vector field (default zero = calm still water)
+      const activeCurrentsCfg = propsRef.current.currents || DEFAULT_OCEAN_CURRENTS;
+      currents.set(activeCurrentsCfg.x, activeCurrentsCfg.y, activeCurrentsCfg.z);
+      const hasCurrents = currents.lengthSq() > 0.00001;
 
       // Time-of-day dynamic lighting & tone adjustments
       if (tod === 'morning') {
@@ -1870,9 +1995,11 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
 
         // 1. Orient companion so its face points directly at the opponent
         if (companionRig.isCustomModel || companionRig.innerMesh) {
-          // Custom GLB model: lookAt target in 3D, and align inner mesh with face rotation offset
           companionRig.root.lookAt(oPos);
           const companionConfig = propsRef.current.customModels[propsRef.current.companionType as ModelTarget];
+          if (companionRig.isCustomModel) {
+            companionRig.setRotationYOffset?.(0);
+          }
           const rotOffset = companionConfig?.rotationY !== undefined && companionConfig.rotationY !== 0
             ? (companionConfig.rotationY * Math.PI) / 180
             : Math.PI / 2;
@@ -1880,18 +2007,17 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
             companionRig.innerMesh.rotation.y = rotOffset;
           }
         } else {
-          // Procedural rig (Orca, Shark, Hammerhead, Dolphin, Manta):
-          // Snout/face is modeled along local +Z. Three.js lookAt aligns -Z with target,
-          // so rotating 180 deg (Math.PI) aligns the creature's face directly at the opponent.
           companionRig.root.lookAt(oPos);
           companionRig.root.rotateY(Math.PI);
         }
 
         // 2. Orient opponent so its face points directly at the companion
         if (activeBattleRig.isCustomModel || activeBattleRig.innerMesh) {
-          // Custom GLB opponent: lookAt companion and align inner mesh
           activeBattleRig.root.lookAt(pPos);
           const enemyConfig = propsRef.current.customModels[bState.enemy.type as ModelTarget];
+          if (activeBattleRig.isCustomModel) {
+            activeBattleRig.setRotationYOffset?.(0);
+          }
           const enemyRotOffset = enemyConfig?.rotationY !== undefined && enemyConfig.rotationY !== 0
             ? (enemyConfig.rotationY * Math.PI) / 180
             : Math.PI / 2;
@@ -1899,7 +2025,6 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
             activeBattleRig.innerMesh.rotation.y = enemyRotOffset;
           }
         } else {
-          // Procedural opponent: snout/face is at local +Z, so lookAt + rotateY(Math.PI) points face at player
           activeBattleRig.root.lookAt(pPos);
           activeBattleRig.root.rotateY(Math.PI);
         }
@@ -2007,10 +2132,13 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
           // 1. Make the main object point directly at the camera
           companionRig.root.lookAt(camera.position);
 
-          // 2. Apply direct rotateY(Math.PI / 2) to the inner mesh (the child of the wrapper) so the Orca physically turns to face the screen
+          // 2. Align the inner mesh so the companion faces the screen cleanly
           const innerMesh = companionRig.innerMesh || companionRig.modelWrapper?.children[0];
           if (innerMesh) {
             const customConfig = propsRef.current.customModels[propsRef.current.companionType as ModelTarget];
+            if (companionRig.isCustomModel) {
+              companionRig.setRotationYOffset?.(0);
+            }
             const rotOffset = customConfig?.rotationY !== undefined && customConfig.rotationY !== 0
               ? (customConfig.rotationY * Math.PI) / 180
               : Math.PI / 2;
@@ -2038,11 +2166,18 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
           cameraFillLight.intensity = 1.8;
           companionFillLight.intensity = 2.0;
 
-          // Restore normal swimming inner mesh heading
-          const innerMesh = companionRig.innerMesh || companionRig.modelWrapper?.children[0];
-          if (innerMesh) {
-            const customConfig = propsRef.current.customModels[propsRef.current.companionType as ModelTarget];
-            innerMesh.rotation.y = ((customConfig?.rotationY || 0) * Math.PI) / 180;
+          // Restore normal swimming inner mesh heading (without double-rotating custom rigs)
+          const customConfig = propsRef.current.customModels[propsRef.current.companionType as ModelTarget];
+          if (companionRig.isCustomModel) {
+            if (companionRig.innerMesh) {
+              companionRig.innerMesh.rotation.y = 0;
+            }
+            companionRig.setRotationYOffset?.(customConfig?.rotationY || 0);
+          } else {
+            const innerMesh = companionRig.innerMesh || companionRig.modelWrapper?.children[0];
+            if (innerMesh) {
+              innerMesh.rotation.y = ((customConfig?.rotationY || 0) * Math.PI) / 180;
+            }
           }
 
           // Normal mode: Respect user's showNameplates setting
@@ -2095,8 +2230,11 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
               moveDir.normalize();
             }
 
-            // Update player (diver) coordinates in the cove
+            // Update player (diver) coordinates in the cove (only apply drift when currents are non-zero)
             playerSwimPos.addScaledVector(moveDir, delta * 9.5 * curSpeed * sprintMultiplier);
+            if (hasCurrents) {
+              playerSwimPos.addScaledVector(currents, safeDelta * 0.55);
+            }
             playerSwimPos.x = Math.max(-48, Math.min(48, playerSwimPos.x));
             playerSwimPos.z = Math.max(-48, Math.min(48, playerSwimPos.z));
             playerSwimPos.y = Math.max(-5.2, Math.min(10.5, playerSwimPos.y));
@@ -2104,13 +2242,19 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
             camera.position.copy(playerSwimPos);
             camera.rotation.set(camPitch, camYaw, 0, 'YXZ');
 
-            // 2. OREO COMPANION AI: Independent whale swimming alongside the player!
+            // 2. OREO COMPANION AI: Independent whale swimming alongside the player
             const companionLead = forward.clone().multiplyScalar(6.0).add(right.clone().multiplyScalar(2.6));
             companionLead.y = -0.6 + Math.sin(time * 1.1) * 0.5;
             const companionTarget = playerSwimPos.clone().add(companionLead);
             companionTarget.y = Math.max(-5.2, Math.min(8.5, companionTarget.y));
 
             companionSwimPos.lerp(companionTarget, delta * (isPlayerMoving ? 3.0 : 1.2));
+            if (hasCurrents) {
+              companionSwimPos.addScaledVector(currents, safeDelta);
+            }
+            companionSwimPos.x = Math.max(-48, Math.min(48, companionSwimPos.x));
+            companionSwimPos.z = Math.max(-48, Math.min(48, companionSwimPos.z));
+            companionSwimPos.y = Math.max(-5.2, Math.min(8.5, companionSwimPos.y));
             companionRig.root.position.copy(companionSwimPos);
 
             const toTarget = companionTarget.clone().sub(companionSwimPos);
@@ -2129,10 +2273,30 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
             controls.enabled = true;
             const partySpeedMultiplier = isRave ? 2.5 : 1.0;
             orcaOrbitAngle += delta * 0.45 * curSpeed * partySpeedMultiplier;
+            if (hasCurrents) {
+              orcaCurrentOffset.addScaledVector(currents, safeDelta);
+              if (
+                Math.abs(orcaCurrentOffset.x) > 12 ||
+                Math.abs(orcaCurrentOffset.z) > 12 ||
+                Math.abs(orcaCurrentOffset.y) > 2.2
+              ) {
+                orcaCurrentOffset.lerp(_zeroVec3, safeDelta * 0.35);
+              }
+              orcaCurrentOffset.x = THREE.MathUtils.clamp(orcaCurrentOffset.x, -16, 16);
+              orcaCurrentOffset.y = THREE.MathUtils.clamp(orcaCurrentOffset.y, -2.5, 2.5);
+              orcaCurrentOffset.z = THREE.MathUtils.clamp(orcaCurrentOffset.z, -16, 16);
+            } else {
+              orcaCurrentOffset.copy(_zeroVec3);
+            }
+
             const orcaRadius = isRave ? 5.5 : 7.5;
-            const targetX = Math.cos(orcaOrbitAngle) * orcaRadius;
-            const targetZ = Math.sin(orcaOrbitAngle) * orcaRadius;
-            const targetY = Math.sin(time * 0.8 * curSpeed) * 1.2;
+            const targetX = Math.cos(orcaOrbitAngle) * orcaRadius + orcaCurrentOffset.x;
+            const targetZ = Math.sin(orcaOrbitAngle) * orcaRadius + orcaCurrentOffset.z;
+            const targetY = THREE.MathUtils.clamp(
+              Math.sin(time * 0.8 * curSpeed) * 1.2 + orcaCurrentOffset.y,
+              -5.2,
+              8.5
+            );
 
             companionSwimPos.set(targetX, targetY, targetZ);
             companionRig.root.position.copy(companionSwimPos);
@@ -2175,13 +2339,40 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
         }
       }
 
-      // 3. Wild Creatures Animation
+      // 3. Wild Creatures Animation (with ocean current drift)
       wildCreatures.forEach((wild) => {
         const wildSpeedMult = isRave ? 2.5 : 1.0;
         wild.angle += delta * 0.28 * wild.speed * curSpeed * wildSpeedMult;
-        const wx = Math.cos(wild.angle) * wild.radius;
-        const wz = Math.sin(wild.angle) * wild.radius;
-        const wy = wild.y + Math.sin(time * 0.7 + wild.radius) * 0.8;
+
+        if (!isBattling && hasCurrents) {
+          wild.driftOffset.addScaledVector(currents, safeDelta);
+          wild.driftOffset.y = THREE.MathUtils.clamp(wild.driftOffset.y, -2.2, 2.2);
+        } else if (!hasCurrents) {
+          wild.driftOffset.copy(_zeroVec3);
+        }
+
+        let wx = Math.cos(wild.angle) * wild.radius + wild.driftOffset.x;
+        let wz = Math.sin(wild.angle) * wild.radius + wild.driftOffset.z;
+        if (wx > 34) {
+          wild.driftOffset.x -= 68;
+          wx -= 68;
+        } else if (wx < -34) {
+          wild.driftOffset.x += 68;
+          wx += 68;
+        }
+        if (wz > 34) {
+          wild.driftOffset.z -= 68;
+          wz -= 68;
+        } else if (wz < -34) {
+          wild.driftOffset.z += 68;
+          wz += 68;
+        }
+
+        const wy = THREE.MathUtils.clamp(
+          wild.y + Math.sin(time * 0.7 + wild.radius) * 0.8 + wild.driftOffset.y,
+          -4.8,
+          8.5
+        );
 
         wild.rig.root.position.set(wx, wy, wz);
         const wildTanX = -Math.sin(wild.angle);
@@ -2313,8 +2504,10 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
               if (targetWhale && hitWhaleObj) {
                 const dialogueText = generateWhaleDialogue(targetWhale, 'look_5s');
                 const proj = hitWhaleObj.position.clone().project(camera);
-                const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
-                const sy = (-(proj.y * 0.5) + 0.5) * window.innerHeight;
+                const cw = container ? container.clientWidth : window.innerWidth;
+                const ch = container ? container.clientHeight : window.innerHeight;
+                const sx = (proj.x * 0.5 + 0.5) * cw;
+                const sy = (-(proj.y * 0.5) + 0.5) * ch;
                 propsRef.current.onWhaleSpeak({
                   id: `gaze-${Date.now()}`,
                   whaleId: targetWhale.id,
@@ -2346,8 +2539,10 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
               if (targetWhale) {
                 const dialogueText = generateWhaleDialogue(targetWhale, 'hitbox_pass');
                 const proj = w.rig.root.position.clone().project(camera);
-                const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
-                const sy = (-(proj.y * 0.5) + 0.5) * window.innerHeight;
+                const cw = container ? container.clientWidth : window.innerWidth;
+                const ch = container ? container.clientHeight : window.innerHeight;
+                const sx = (proj.x * 0.5 + 0.5) * cw;
+                const sy = (-(proj.y * 0.5) + 0.5) * ch;
                 propsRef.current.onWhaleSpeak?.({
                   id: `pass-${Date.now()}-${w.creatureId}`,
                   whaleId: targetWhale.id,
@@ -2379,8 +2574,10 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
                 if (whaleA && whaleB) {
                   const dialogueText = generateWhaleDialogue(whaleA, 'whale_to_whale', whaleB);
                   const proj = wA.rig.root.position.clone().project(camera);
-                  const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
-                  const sy = (-(proj.y * 0.5) + 0.5) * window.innerHeight;
+                  const cw = container ? container.clientWidth : window.innerWidth;
+                  const ch = container ? container.clientHeight : window.innerHeight;
+                  const sx = (proj.x * 0.5 + 0.5) * cw;
+                  const sy = (-(proj.y * 0.5) + 0.5) * ch;
                   propsRef.current.onWhaleSpeak?.({
                     id: `w2w-${Date.now()}-${pairKey}`,
                     whaleId: whaleA.id,
@@ -2400,38 +2597,51 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
 
       // 4. Schooling Fish Animation
       fishList.forEach((f, idx) => {
-        f.angle += delta * 0.5 * f.speed * curSpeed;
-        const fx = Math.cos(f.angle + idx * 0.2) * (f.radius + Math.sin(time + idx) * 0.8);
-        const fz = Math.sin(f.angle + idx * 0.2) * (f.radius + Math.cos(time + idx) * 0.8);
-        const fy = f.y + Math.sin(time * 1.5 + idx) * 0.4;
+        f.angle += delta * 0.45 * f.speed * curSpeed;
+        const phaseAngle = f.angle + idx * 0.2;
+        const fx = Math.cos(phaseAngle) * (f.radius + Math.sin(time + idx) * 0.65);
+        const fz = f.centerZ + Math.sin(phaseAngle) * (f.radius + Math.cos(time + idx) * 0.65);
+        const fy = f.y + Math.sin(time * 1.5 + idx) * 0.35;
 
         f.mesh.position.set(fx, fy, fz);
-        f.mesh.rotation.y = Math.atan2(-Math.sin(f.angle), Math.cos(f.angle));
-        f.mesh.rotation.z = Math.sin(time * 6 + idx) * 0.2;
+        f.mesh.rotation.y = Math.atan2(-Math.sin(phaseAngle), Math.cos(phaseAngle));
+        f.mesh.rotation.z = Math.sin(time * 6 + idx) * 0.16;
       });
 
-      // 5. Swaying Kelp Stalks
+      // 5. Kelp Stalks (still in calm water; sway only if currents are active)
       kelpClusters.forEach((cluster, cIdx) => {
         cluster.stalks.forEach((stalk, sIdx) => {
-          const sway = Math.sin(time * 1.4 + cIdx * 0.8 + sIdx * 0.5) * 0.12;
-          stalk.mesh.rotation.z = sway;
-          stalk.mesh.rotation.x = Math.cos(time * 1.1 + sIdx) * 0.08;
+          if (hasCurrents) {
+            const sway = Math.sin(time * 1.4 + cIdx * 0.8 + sIdx * 0.5) * 0.12;
+            stalk.mesh.rotation.z = sway;
+            stalk.mesh.rotation.x = Math.cos(time * 1.1 + sIdx) * 0.08;
+          } else {
+            stalk.mesh.rotation.set(0, stalk.initialRotation, 0);
+          }
         });
       });
 
-      // 6. Rising Bubbles
-      const bPos = bubbleParticles.geometry.attributes.position;
-      const bArray = bPos.array as Float32Array;
-      for (let b = 0; b < bubbleCount; b++) {
-        bArray[b * 3 + 1] += bubbleSpeeds[b] * delta * 1.5;
-        bArray[b * 3] += Math.sin(time + b) * 0.015;
-        if (bArray[b * 3 + 1] > 11.5) {
-          bArray[b * 3 + 1] = -5.8;
-          bArray[b * 3] = (Math.random() - 0.5) * 55;
-          bArray[b * 3 + 2] = (Math.random() - 0.5) * 55;
+      // 6. Floating Water Particles (hidden when water is still so there are no drifting effects)
+      bubbleParticles.visible = hasCurrents;
+      if (hasCurrents) {
+        const bPos = bubbleParticles.geometry.attributes.position;
+        const bArray = bPos.array as Float32Array;
+        for (let b = 0; b < bubbleCount; b++) {
+          bArray[b * 3 + 1] += bubbleSpeeds[b] * delta * 1.5;
+          bArray[b * 3] += Math.sin(time + b) * 0.015 + currents.x * safeDelta * 0.85;
+          bArray[b * 3 + 2] += currents.z * safeDelta * 0.85;
+          if (bArray[b * 3] > 27.5) bArray[b * 3] -= 55;
+          else if (bArray[b * 3] < -27.5) bArray[b * 3] += 55;
+          if (bArray[b * 3 + 2] > 27.5) bArray[b * 3 + 2] -= 55;
+          else if (bArray[b * 3 + 2] < -27.5) bArray[b * 3 + 2] += 55;
+          if (bArray[b * 3 + 1] > 11.5) {
+            bArray[b * 3 + 1] = -5.8;
+            bArray[b * 3] = (Math.random() - 0.5) * 55;
+            bArray[b * 3 + 2] = (Math.random() - 0.5) * 55;
+          }
         }
+        bPos.needsUpdate = true;
       }
-      bPos.needsUpdate = true;
 
       // 7. World Architect Mode Helpers Visibility
       if (propsRef.current.isArchitectMode) {
@@ -2454,17 +2664,25 @@ export const OceanScene: React.FC<OceanSceneProps> = ({
 
     const handleResize = () => {
       if (!container) return;
-      const w = container.clientWidth;
-      const h = container.clientHeight;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      if (w <= 0 || h <= 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
 
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
+    if (resizeObserver && container) {
+      resizeObserver.observe(container);
+    }
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
 
     return () => {
+      if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
       domEl.removeEventListener('click', handlePointerDown);
       domEl.removeEventListener('pointermove', handlePointerMove);
       domEl.removeEventListener('contextmenu', handleContextMenu);

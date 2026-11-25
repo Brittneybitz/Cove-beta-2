@@ -85,7 +85,15 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [pastedJson, setPastedJson] = useState('');
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [modalNotice, setModalNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  const showNotice = (type: 'error' | 'success', text: string) => {
+    setModalNotice({ type, text });
+    setTimeout(() => {
+      setModalNotice((cur) => (cur?.text === text ? null : cur));
+    }, 3500);
+  };
 
   if (!isOpen) return null;
 
@@ -105,6 +113,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
   // Handle local GLB/GLTF file upload
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     setIsLoading(true);
@@ -128,8 +137,9 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
         });
       }
       soundManager.playCatchSuccess();
+      showNotice('success', `Saved & synced custom asset for ${selectedTarget}!`);
     } catch {
-      alert('Error loading 3D file or image.');
+      showNotice('error', 'Error loading 3D file or image. Make sure it is a valid .glb/.gltf or image.');
     } finally {
       setIsLoading(false);
     }
@@ -138,6 +148,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
   // Handle Custom Skin / Floor Texture (.png, .jpg, .webp) upload
   const handleSkinUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     setIsLoading(true);
@@ -149,8 +160,9 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
         skinBuffer: buffer,
       });
       soundManager.playCatchSuccess();
+      showNotice('success', `Applied skin "${file.name}" to ${selectedTarget}!`);
     } catch {
-      alert('Error loading image. Ensure it is a valid PNG or JPG file.');
+      showNotice('error', 'Error loading image. Ensure it is a valid PNG, JPG, or WEBP file.');
     } finally {
       setIsLoading(false);
     }
@@ -197,8 +209,9 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
       });
       setUrlInput('');
       soundManager.playCatchSuccess();
+      showNotice('success', `Loaded online asset for ${selectedTarget}!`);
     } catch {
-      alert('Failed to load model from URL. Check if CORS is enabled on the host.');
+      showNotice('error', 'Failed to load model from URL. Check if CORS is enabled on the host.');
     } finally {
       setIsLoading(false);
     }
@@ -263,28 +276,40 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
   const isSandFloor = selectedTarget === 'sandFloor';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-4xl bg-slate-900 border border-sky-500/40 rounded-3xl p-4 sm:p-6 text-white shadow-2xl max-h-[92vh] h-[88vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="relative w-full max-w-4xl bg-slate-900 border border-sky-500/40 rounded-2xl sm:rounded-3xl p-3 sm:p-6 text-white shadow-2xl max-h-[94dvh] h-[92dvh] sm:h-[88vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-700/80 pb-3 mb-2.5 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center border border-sky-500/40 text-lg">
+        <div className="flex items-center justify-between border-b border-slate-700/80 pb-2.5 mb-2 shrink-0 gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center border border-sky-500/40 text-base sm:text-lg shrink-0">
               📦
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-sky-300">3D Models, Species & World Architect</h2>
-              <p className="text-xs text-slate-400">
-                Load custom .GLB models & skins for whales, animals, seabed scenery, and sand floors
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-bold text-sky-300 truncate">3D Models, Species & World Architect</h2>
+              <p className="text-[10px] sm:text-xs text-slate-400 truncate">
+                Load custom .GLB models & skins — synced in project assets & all devices
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
+            className="w-9 h-9 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X size={20} />
           </button>
         </div>
+
+        {modalNotice && (
+          <div
+            className={`mb-2 px-3 py-1.5 rounded-xl text-xs font-semibold border shrink-0 ${
+              modalNotice.type === 'error'
+                ? 'bg-rose-950/90 border-rose-500/60 text-rose-200'
+                : 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200'
+            }`}
+          >
+            {modalNotice.text}
+          </div>
+        )}
 
         {/* Snap-Placer World Design Callout Banner */}
         {onLaunchArchitectMode && (
@@ -334,7 +359,7 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
                   setSelectedTarget(firstInCat.id);
                 }
               }}
-              className={`h-11 sm:h-12 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition-all cursor-pointer whitespace-nowrap border shadow-sm ${
+              className={`h-9 sm:h-11 px-3 sm:px-5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-sm font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer whitespace-nowrap border shadow-sm ${
                 activeCategory === cat.id
                   ? 'bg-sky-600 text-white border-sky-300 shadow-md ring-2 ring-sky-400/50 scale-[1.02]'
                   : 'bg-slate-950/80 text-slate-300 hover:text-white hover:bg-slate-800/90 border-slate-700/80'
@@ -523,8 +548,9 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
                           rotationY: result.rotationY,
                         });
                         soundManager.playCatchSuccess();
+                        showNotice('success', `Loaded ${preset.name} .GLB preset!`);
                       } catch {
-                        alert('Error baking fish GLB preset.');
+                        showNotice('error', 'Error baking fish GLB preset.');
                       } finally {
                         setIsLoading(false);
                       }
@@ -776,11 +802,11 @@ export const ModelManagerModal: React.FC<ModelManagerModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="pt-3 border-t border-slate-800 flex justify-between items-center text-xs text-slate-400">
-          <span>💡 Custom models, skins, and sand textures persist across browser reloads.</span>
+        <div className="pt-2.5 border-t border-slate-800 flex justify-between items-center text-[11px] sm:text-xs text-slate-400 gap-2 shrink-0">
+          <span className="truncate">💡 Saved models & skins sync into the app bundle and all reloads.</span>
           <button
             onClick={onClose}
-            className="font-semibold bg-sky-600 hover:bg-sky-500 text-white px-4 py-1.5 rounded-xl transition-colors cursor-pointer"
+            className="font-bold bg-sky-600 hover:bg-sky-500 text-white px-5 py-2.5 min-h-[42px] rounded-xl transition-colors cursor-pointer shrink-0"
           >
             Done
           </button>

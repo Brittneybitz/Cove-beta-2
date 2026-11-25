@@ -24,7 +24,7 @@ interface WhaleJailModalProps {
   onBailoutMan: (offenderId: string, bailAmount: number) => void;
   onSeekJailRehab: (whaleId: string) => void;
   onTriggerMockCourt?: (whaleId: string) => void;
-  onOpenAudioStudio?: () => void;
+  onOpenAudioStudio?: (initialSlot?: 'ambient_bgm' | 'rave_music' | 'jail_siren' | 'court_gavel' | 'coin_chime') => void;
 }
 
 export const WhaleJailModal: React.FC<WhaleJailModalProps> = ({
@@ -78,7 +78,7 @@ export const WhaleJailModal: React.FC<WhaleJailModalProps> = ({
               <button
                 onClick={() => {
                   onClose();
-                  onOpenAudioStudio();
+                  onOpenAudioStudio('jail_siren');
                 }}
                 className="px-2.5 py-1.5 rounded-xl bg-purple-950/80 hover:bg-purple-900 border border-purple-500/50 text-purple-200 text-xs font-bold transition flex items-center gap-1 cursor-pointer shadow"
                 title="Upload custom MP3 for Whale Jail Siren"

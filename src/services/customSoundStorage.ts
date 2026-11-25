@@ -1,4 +1,11 @@
 // Storage and playback service for custom user MP3 and audio uploads
+import {
+  fetchProjectManifest,
+  resolvePublicAssetUrl,
+  syncSoundToProjectServer,
+  deleteSoundOnProjectServer,
+} from './projectAssetsClient';
+
 export type CustomSoundSlot =
   | 'ambient_bgm'
   | 'rave_music'
@@ -8,7 +15,7 @@ export type CustomSoundSlot =
 
 export interface CustomSoundConfig {
   slot: CustomSoundSlot;
-  dataUrl: string; // Base64 Data URL (data:audio/mp3;base64,... or data:audio/mpeg;base64,...)
+  dataUrl: string; // Base64 Data URL OR resolved public asset URL
   fileName: string;
   duration?: number;
   fileSize?: number;
@@ -52,7 +59,7 @@ export const SOUND_SLOT_METAS: SoundSlotMeta[] = [
     category: 'sfx',
     emoji: '🚨',
     description: 'Siren played when aggressive whales are convicted in court or sent to Whale Jail.',
-    defaultDescription: 'Dual-tone high-frequency oceanic police patrol siren.',
+    defaultDescription: 'Dual-tone high-frequency oceanic patrol siren.',
     defaultLoop: false,
   },
   {
@@ -78,6 +85,24 @@ export const SOUND_SLOT_METAS: SoundSlotMeta[] = [
 const DB_NAME = 'WhaleCoveCustomSoundDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'custom_sounds';
+const DELETED_MARKERS_KEY = 'whale_cove_sounds_deleted';
+
+function getDeletedMarkers(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(DELETED_MARKERS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function setDeletedMarker(slot: string, ts?: number): void {
+  try {
+    const markers = getDeletedMarkers();
+    if (ts === undefined) delete markers[slot];
+    else markers[slot] = ts;
+    localStorage.setItem(DELETED_MARKERS_KEY, JSON.stringify(markers));
+  } catch {}
+}
 
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -99,6 +124,7 @@ function openDB(): Promise<IDBDatabase> {
 
 // In-memory HTMLAudioElement cache for instant low-latency playback
 const activeAudioCache: Partial<Record<CustomSoundSlot, HTMLAudioElement>> = {};
+const activeConfigCache: Partial<Record<CustomSoundSlot, CustomSoundConfig>> = {};
 
 // Background Music active looping instance
 let activeBgmAudio: HTMLAudioElement | null = null;
@@ -106,6 +132,54 @@ let isBgmPlaying = false;
 
 // Rave active music instance
 let activeRaveAudio: HTMLAudioElement | null = null;
+
+let globalAudioMuted = false;
+
+type SoundChangeListener = (slot: CustomSoundSlot) => void;
+const soundChangeListeners = new Set<SoundChangeListener>();
+
+export function onCustomSoundChange(cb: SoundChangeListener): () => void {
+  soundChangeListeners.add(cb);
+  return () => soundChangeListeners.delete(cb);
+}
+
+function notifySoundChange(slot: CustomSoundSlot) {
+  soundChangeListeners.forEach((cb) => {
+    try {
+      cb(slot);
+    } catch {}
+  });
+}
+
+function cacheAudioForRecord(record: CustomSoundConfig) {
+  activeConfigCache[record.slot] = record;
+  try {
+    const existing = activeAudioCache[record.slot];
+    if (existing && existing.src === record.dataUrl) {
+      existing.volume = Math.max(0, Math.min(1, record.volume ?? 0.8));
+      existing.loop = !!record.loop;
+      existing.muted = globalAudioMuted;
+      return;
+    }
+    const audio = new Audio(record.dataUrl);
+    audio.preload = 'auto';
+    audio.volume = Math.max(0, Math.min(1, record.volume ?? 0.8));
+    audio.loop = !!record.loop;
+    audio.muted = globalAudioMuted;
+    activeAudioCache[record.slot] = audio;
+  } catch {
+    // Ignore decode setup errors
+  }
+}
+
+export function setCustomAudioMuted(muted: boolean): void {
+  globalAudioMuted = muted;
+  Object.values(activeAudioCache).forEach((audio) => {
+    if (audio) audio.muted = muted;
+  });
+  if (activeBgmAudio) activeBgmAudio.muted = muted;
+  if (activeRaveAudio) activeRaveAudio.muted = muted;
+}
 
 export async function saveCustomSound(
   slot: CustomSoundSlot,
@@ -116,6 +190,9 @@ export async function saveCustomSound(
   volume = 0.8,
   loop?: boolean
 ): Promise<void> {
+  const now = Date.now();
+  setDeletedMarker(slot, undefined);
+
   const meta = SOUND_SLOT_METAS.find((m) => m.slot === slot);
   const shouldLoop = loop !== undefined ? loop : !!meta?.defaultLoop;
 
@@ -127,17 +204,40 @@ export async function saveCustomSound(
     fileSize,
     volume,
     loop: shouldLoop,
-    lastUpdated: Date.now(),
+    lastUpdated: now,
   };
 
-  // Pre-create and cache Audio instance
-  try {
-    const audio = new Audio(dataUrl);
-    audio.volume = volume;
-    audio.loop = shouldLoop;
-    activeAudioCache[slot] = audio;
-  } catch {
-    // Ignore initial audio decode error
+  cacheAudioForRecord(record);
+
+  // If currently playing BGM or Rave and user edited that slot, update live playback
+  if (slot === 'ambient_bgm' && isBgmPlaying && activeBgmAudio) {
+    if (activeBgmAudio !== activeAudioCache['ambient_bgm']) {
+      activeBgmAudio.pause();
+      activeBgmAudio = activeAudioCache['ambient_bgm'] || null;
+      if (activeBgmAudio) {
+        activeBgmAudio.loop = shouldLoop;
+        activeBgmAudio.volume = volume;
+        activeBgmAudio.muted = globalAudioMuted;
+        activeBgmAudio.play().catch(() => {});
+      }
+    } else {
+      activeBgmAudio.volume = volume;
+      activeBgmAudio.loop = shouldLoop;
+    }
+  }
+  if (slot === 'rave_music' && activeRaveAudio) {
+    if (activeRaveAudio !== activeAudioCache['rave_music']) {
+      activeRaveAudio.pause();
+      activeRaveAudio = activeAudioCache['rave_music'] || null;
+      if (activeRaveAudio) {
+        activeRaveAudio.loop = true;
+        activeRaveAudio.volume = volume;
+        activeRaveAudio.muted = globalAudioMuted;
+        activeRaveAudio.play().catch(() => {});
+      }
+    } else {
+      activeRaveAudio.volume = volume;
+    }
   }
 
   // 1. Save to IndexedDB
@@ -162,53 +262,30 @@ export async function saveCustomSound(
   } catch {
     // LocalStorage quota protection
   }
+
+  // 3. Persist to AI Studio project assets (public/assets/custom/sounds/)
+  await syncSoundToProjectServer({
+    slot,
+    dataUrl: dataUrl.startsWith('data:') ? dataUrl : undefined,
+    fileName,
+    duration,
+    fileSize,
+    volume,
+    loop: shouldLoop,
+    lastUpdated: now,
+  });
+
+  notifySoundChange(slot);
 }
 
 export async function getCustomSound(slot: CustomSoundSlot): Promise<CustomSoundConfig | null> {
-  // Check IndexedDB
-  try {
-    const db = await openDB();
-    const result = await new Promise<CustomSoundConfig | null>((resolve) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.get(slot);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    });
-    if (result) {
-      if (!activeAudioCache[slot]) {
-        const audio = new Audio(result.dataUrl);
-        audio.volume = result.volume ?? 0.8;
-        audio.loop = !!result.loop;
-        activeAudioCache[slot] = audio;
-      }
-      return result;
-    }
-  } catch {
-    // Fallback to localStorage
-  }
-
-  try {
-    const local = localStorage.getItem(`custom_sound_${slot}`);
-    if (local) {
-      const parsed = JSON.parse(local) as CustomSoundConfig;
-      if (!activeAudioCache[slot]) {
-        const audio = new Audio(parsed.dataUrl);
-        audio.volume = parsed.volume ?? 0.8;
-        audio.loop = !!parsed.loop;
-        activeAudioCache[slot] = audio;
-      }
-      return parsed;
-    }
-  } catch {
-    // Ignore
-  }
-
-  return null;
+  const all = await getAllCustomSounds();
+  return all[slot] || null;
 }
 
 export async function getAllCustomSounds(): Promise<Partial<Record<CustomSoundSlot, CustomSoundConfig>>> {
   const result: Partial<Record<CustomSoundSlot, CustomSoundConfig>> = {};
+  const deletedMarkers = getDeletedMarkers();
 
   try {
     const db = await openDB();
@@ -220,12 +297,7 @@ export async function getAllCustomSounds(): Promise<Partial<Record<CustomSoundSl
         const list = req.result as CustomSoundConfig[];
         list.forEach((item) => {
           result[item.slot] = item;
-          if (!activeAudioCache[item.slot]) {
-            const audio = new Audio(item.dataUrl);
-            audio.volume = item.volume ?? 0.8;
-            audio.loop = !!item.loop;
-            activeAudioCache[item.slot] = audio;
-          }
+          cacheAudioForRecord(item);
         });
         resolve();
       };
@@ -243,12 +315,7 @@ export async function getAllCustomSounds(): Promise<Partial<Record<CustomSoundSl
         if (local) {
           const parsed = JSON.parse(local) as CustomSoundConfig;
           result[m.slot] = parsed;
-          if (!activeAudioCache[m.slot]) {
-            const audio = new Audio(parsed.dataUrl);
-            audio.volume = parsed.volume ?? 0.8;
-            audio.loop = !!parsed.loop;
-            activeAudioCache[m.slot] = audio;
-          }
+          cacheAudioForRecord(parsed);
         }
       } catch {
         // Ignore
@@ -256,10 +323,46 @@ export async function getAllCustomSounds(): Promise<Partial<Record<CustomSoundSl
     }
   });
 
+  // Merge project-persisted manifest sounds (public/assets/custom/manifest.json)
+  try {
+    const manifest = await fetchProjectManifest();
+    if (manifest && manifest.sounds) {
+      for (const [key, entry] of Object.entries(manifest.sounds)) {
+        const slot = key as CustomSoundSlot;
+        const manifestUpdated = entry.lastUpdated || 0;
+        const deletedAt = deletedMarkers[slot] || 0;
+        if (deletedAt > manifestUpdated) continue;
+
+        const existing = result[slot];
+        if (!existing || manifestUpdated > (existing.lastUpdated || 0)) {
+          if (entry.assetPath) {
+            const record: CustomSoundConfig = {
+              slot,
+              dataUrl: resolvePublicAssetUrl(entry.assetPath),
+              fileName: entry.fileName,
+              duration: entry.duration,
+              fileSize: entry.fileSize,
+              volume: entry.volume ?? 0.85,
+              loop: entry.loop,
+              lastUpdated: manifestUpdated,
+            };
+            result[slot] = record;
+            cacheAudioForRecord(record);
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore manifest fetch failure
+  }
+
   return result;
 }
 
 export async function deleteCustomSound(slot: CustomSoundSlot): Promise<void> {
+  setDeletedMarker(slot, Date.now());
+  delete activeConfigCache[slot];
+
   const audio = activeAudioCache[slot];
   if (audio) {
     audio.pause();
@@ -296,6 +399,9 @@ export async function deleteCustomSound(slot: CustomSoundSlot): Promise<void> {
   } catch {
     // Ignore
   }
+
+  await deleteSoundOnProjectServer(slot);
+  notifySoundChange(slot);
 }
 
 export function isCustomSoundAvailable(slot: CustomSoundSlot): boolean {
@@ -311,9 +417,10 @@ export function playCustomSound(slot: CustomSoundSlot, customVolume?: number): b
 
   try {
     audio.currentTime = 0;
-    if (customVolume !== undefined) {
-      audio.volume = Math.max(0, Math.min(1, customVolume));
-    }
+    audio.muted = globalAudioMuted;
+    const targetVol =
+      customVolume !== undefined ? customVolume : activeConfigCache[slot]?.volume ?? 0.85;
+    audio.volume = Math.max(0, Math.min(1, targetVol));
     audio.play().catch(() => {});
     return true;
   } catch {
@@ -330,13 +437,15 @@ export function stopCustomSound(slot: CustomSoundSlot): void {
 }
 
 // Background Music Handlers
-export function playCustomBgm(volume = 0.65): boolean {
+export function playCustomBgm(volume?: number): boolean {
   const audio = activeAudioCache['ambient_bgm'];
   if (!audio) return false;
 
   try {
-    audio.loop = true;
-    audio.volume = volume;
+    const cfg = activeConfigCache['ambient_bgm'];
+    audio.loop = cfg?.loop !== undefined ? cfg.loop : true;
+    audio.volume = volume !== undefined ? volume : cfg?.volume ?? 0.65;
+    audio.muted = globalAudioMuted;
     activeBgmAudio = audio;
     audio.play().catch(() => {});
     isBgmPlaying = true;
@@ -360,13 +469,15 @@ export function isCustomBgmActive(): boolean {
 }
 
 // Rave Music Handlers
-export function playCustomRaveMusic(volume = 0.85): boolean {
+export function playCustomRaveMusic(volume?: number): boolean {
   const audio = activeAudioCache['rave_music'];
   if (!audio) return false;
 
   try {
-    audio.loop = true;
-    audio.volume = volume;
+    const cfg = activeConfigCache['rave_music'];
+    audio.loop = cfg?.loop !== undefined ? cfg.loop : true;
+    audio.volume = volume !== undefined ? volume : cfg?.volume ?? 0.85;
+    audio.muted = globalAudioMuted;
     activeRaveAudio = audio;
     audio.play().catch(() => {});
     return true;
@@ -383,9 +494,18 @@ export function stopCustomRaveMusic(): void {
   }
 }
 
+let initialLoadPromise: Promise<Partial<Record<CustomSoundSlot, CustomSoundConfig>>> | null = null;
+
+export function ensureCustomSoundsLoaded() {
+  if (!initialLoadPromise) {
+    initialLoadPromise = getAllCustomSounds();
+  }
+  return initialLoadPromise;
+}
+
 // Initialize and populate audio cache on page load
 if (typeof window !== 'undefined') {
-  getAllCustomSounds().catch(() => {});
+  ensureCustomSoundsLoaded().catch(() => {});
 }
 
 export function fileToDataUrl(file: Blob | File): Promise<string> {

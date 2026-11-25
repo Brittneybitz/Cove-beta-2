@@ -1,11 +1,16 @@
-import { playCustomCryIfAvailable, CryEmotion } from '../services/customCryStorage';
+import { playCustomCryIfAvailable, setCustomCryMuted, CryEmotion } from '../services/customCryStorage';
+import { resolvePublicAssetUrl } from '../services/projectAssetsClient';
 import {
   playCustomSound,
   playCustomRaveMusic,
   stopCustomRaveMusic,
   playCustomBgm,
   stopCustomBgm,
+  setCustomAudioMuted,
+  onCustomSoundChange,
+  ensureCustomSoundsLoaded,
 } from '../services/customSoundStorage';
+import { organicAudioController } from './organicAudioController';
 
 class SoundManager {
   private ctx: AudioContext | null = null;
@@ -13,6 +18,145 @@ class SoundManager {
   private ambientGain: GainNode | null = null;
   private ambientOscs: (OscillatorNode | AudioBufferSourceNode)[] = [];
   private ambientActive: boolean = false;
+
+  // Baked whale_cry_snippet.mp3 buffer & raw bytes cache for instant playback
+  private bakedCryRawBytes: ArrayBuffer | null = null;
+  private bakedCryRawPromise: Promise<ArrayBuffer | null> | null = null;
+  private bakedCryBuffer: AudioBuffer | null = null;
+  private bakedCryDecodePromise: Promise<AudioBuffer | null> | null = null;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      // Prefetch raw MP3 bytes early so first interaction decodes with near-zero latency
+      this.prefetchBakedCryBytes().catch(() => {});
+
+      ensureCustomSoundsLoaded()
+        .then(() => {
+          if (this.ambientActive && !this.muted) {
+            this.refreshAmbientMusic();
+          }
+          if (this.isSandstormActive && !this.muted) {
+            this.refreshSandstormRaveTrack();
+          }
+        })
+        .catch(() => {});
+
+      onCustomSoundChange((slot) => {
+        if (slot === 'ambient_bgm' && this.ambientActive) {
+          this.refreshAmbientMusic();
+        }
+        if (slot === 'rave_music' && this.isSandstormActive) {
+          this.refreshSandstormRaveTrack();
+        }
+      });
+    }
+  }
+
+  private prefetchBakedCryBytes(): Promise<ArrayBuffer | null> {
+    if (this.bakedCryRawBytes) return Promise.resolve(this.bakedCryRawBytes);
+    if (this.bakedCryRawPromise) return this.bakedCryRawPromise;
+
+    this.bakedCryRawPromise = (async () => {
+      try {
+        const res = await fetch(resolvePublicAssetUrl('assets/audio/whale_cry_snippet.mp3'));
+        if (!res.ok) return null;
+        this.bakedCryRawBytes = await res.arrayBuffer();
+        if (this.ctx && !this.bakedCryBuffer) {
+          this.ensureBakedCryDecoded().catch(() => {});
+        }
+        return this.bakedCryRawBytes;
+      } catch {
+        return null;
+      }
+    })();
+
+    return this.bakedCryRawPromise;
+  }
+
+  private ensureBakedCryDecoded(): Promise<AudioBuffer | null> {
+    if (this.bakedCryBuffer) return Promise.resolve(this.bakedCryBuffer);
+    if (this.bakedCryDecodePromise) return this.bakedCryDecodePromise;
+    if (!this.ctx) return Promise.resolve(null);
+
+    this.bakedCryDecodePromise = (async () => {
+      try {
+        const bytes = await this.prefetchBakedCryBytes();
+        if (!bytes || !this.ctx) return null;
+        const copy = bytes.slice(0);
+        this.bakedCryBuffer = await this.ctx.decodeAudioData(copy);
+        return this.bakedCryBuffer;
+      } catch {
+        this.bakedCryDecodePromise = null;
+        return null;
+      }
+    })();
+
+    return this.bakedCryDecodePromise;
+  }
+
+  private playBakedWhaleCry(emotion: CryEmotion): boolean {
+    if (this.muted) return false;
+    this.initCtx();
+    if (!this.ctx) return false;
+
+    if (!this.bakedCryBuffer) {
+      this.ensureBakedCryDecoded().catch(() => {});
+      return false;
+    }
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+
+    const profiles: Record<
+      CryEmotion,
+      { rateMin: number; rateMax: number; dur: number; filterType: BiquadFilterType; freq: number; gain: number; pitchDrop?: boolean }
+    > = {
+      happy: { rateMin: 1.6, rateMax: 2.05, dur: 1.15, filterType: 'highpass', freq: 420, gain: 0.78 },
+      cute: { rateMin: 2.1, rateMax: 2.6, dur: 0.85, filterType: 'highpass', freq: 580, gain: 0.72 },
+      fighting: { rateMin: 1.05, rateMax: 1.35, dur: 1.25, filterType: 'lowpass', freq: 3400, gain: 0.85 },
+      victory: { rateMin: 1.8, rateMax: 2.2, dur: 1.35, filterType: 'highpass', freq: 380, gain: 0.8 },
+      angry: { rateMin: 0.82, rateMax: 1.02, dur: 1.1, filterType: 'lowpass', freq: 1900, gain: 0.84 },
+      sad: { rateMin: 0.72, rateMax: 0.88, dur: 1.55, filterType: 'lowpass', freq: 1700, gain: 0.7 },
+      ko: { rateMin: 1.0, rateMax: 1.15, dur: 1.35, filterType: 'lowpass', freq: 1600, gain: 0.72, pitchDrop: true },
+    };
+
+    const p = profiles[emotion];
+    const rate = p.rateMin + Math.random() * (p.rateMax - p.rateMin);
+    const sliceDur = Math.min(p.dur, this.bakedCryBuffer.duration);
+    const minStart = this.bakedCryBuffer.duration > 4 ? 0.5 : 0;
+    const maxStart = Math.max(minStart, this.bakedCryBuffer.duration - sliceDur - (this.bakedCryBuffer.duration > 4 ? 0.5 : 0));
+    const startOffset = minStart + Math.random() * Math.max(0, maxStart - minStart);
+
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.bakedCryBuffer;
+    source.playbackRate.setValueAtTime(rate, this.ctx.currentTime);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = p.filterType;
+    filter.frequency.setValueAtTime(p.freq, this.ctx.currentTime);
+
+    const gain = this.ctx.createGain();
+    const now = this.ctx.currentTime;
+    const actualDuration = sliceDur / rate;
+    const fade = Math.min(0.08, actualDuration * 0.25);
+
+    if (p.pitchDrop) {
+      source.playbackRate.exponentialRampToValueAtTime(0.45, now + Math.max(0.25, actualDuration));
+    }
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(p.gain, now + fade);
+    gain.gain.setValueAtTime(p.gain, now + Math.max(fade, actualDuration - fade));
+    gain.gain.exponentialRampToValueAtTime(0.001, now + actualDuration);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    source.start(now, startOffset, sliceDur);
+    return true;
+  }
 
   private initCtx() {
     if (!this.ctx) {
@@ -24,10 +168,16 @@ class SoundManager {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    if (this.ctx && !this.bakedCryBuffer) {
+      this.ensureBakedCryDecoded().catch(() => {});
+    }
   }
 
   public setMuted(muted: boolean) {
     this.muted = muted;
+    setCustomAudioMuted(muted);
+    setCustomCryMuted(muted);
+    organicAudioController.setMuted(muted);
     if (this.ambientGain) {
       this.ambientGain.gain.value = muted ? 0 : 0.12;
     }
@@ -41,12 +191,28 @@ class SoundManager {
     return this.ambientActive;
   }
 
+  public refreshAmbientMusic() {
+    if (!this.ambientActive) return;
+    // Stop synth nodes if switching to custom BGM, or restart cleanly
+    stopCustomBgm();
+    this.ambientOscs.forEach((n) => {
+      try {
+        n.stop();
+        n.disconnect();
+      } catch {}
+    });
+    this.ambientOscs = [];
+    this.ambientGain = null;
+    this.ambientActive = false;
+    this.startOceanAmbientMusic();
+  }
+
   public startOceanAmbientMusic() {
     if (this.ambientActive) return;
     this.ambientActive = true;
 
     // Check if user uploaded a custom ambient MP3 track
-    if (playCustomBgm(this.muted ? 0 : 0.65)) {
+    if (playCustomBgm(this.muted ? 0 : undefined)) {
       return;
     }
 
@@ -536,6 +702,8 @@ class SoundManager {
 
   public playWhaleChirp() {
     if (this.muted) return;
+    if (playCustomCryIfAvailable('cute')) return;
+    if (this.playBakedWhaleCry('cute')) return;
     this.initCtx();
     if (!this.ctx) return;
 
@@ -573,6 +741,7 @@ class SoundManager {
   public playHappyWhaleCry() {
     if (this.muted) return;
     if (playCustomCryIfAvailable('happy')) return;
+    if (this.playBakedWhaleCry('happy')) return;
     this.initCtx();
     if (!this.ctx) return;
 
@@ -630,12 +799,14 @@ class SoundManager {
   public playCuteCry() {
     if (this.muted) return;
     if (playCustomCryIfAvailable('cute')) return;
+    if (this.playBakedWhaleCry('cute')) return;
     this.playWhaleChirp();
   }
 
   public playFightingCry() {
     if (this.muted) return;
     if (playCustomCryIfAvailable('fighting')) return;
+    if (this.playBakedWhaleCry('fighting')) return;
     this.initCtx();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -662,12 +833,14 @@ class SoundManager {
   public playVictoryCry() {
     if (this.muted) return;
     if (playCustomCryIfAvailable('victory')) return;
+    if (this.playBakedWhaleCry('victory')) return;
     this.playCatchSuccess();
   }
 
   public playAngryCry() {
     if (this.muted) return;
     if (playCustomCryIfAvailable('angry')) return;
+    if (this.playBakedWhaleCry('angry')) return;
     this.initCtx();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -698,6 +871,7 @@ class SoundManager {
   public playSadCry() {
     if (this.muted) return;
     if (playCustomCryIfAvailable('sad')) return;
+    if (this.playBakedWhaleCry('sad')) return;
     this.initCtx();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -723,6 +897,7 @@ class SoundManager {
   public playKOCry() {
     if (this.muted) return;
     if (playCustomCryIfAvailable('ko')) return;
+    if (this.playBakedWhaleCry('ko')) return;
     this.initCtx();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -769,6 +944,24 @@ class SoundManager {
     }
   }
 
+  public async playBakedCryAsync(emotion: CryEmotion = 'cute'): Promise<void> {
+    if (this.muted) return;
+    if (playCustomCryIfAvailable(emotion)) return;
+    this.initCtx();
+    if (this.ctx && this.ctx.state === 'suspended') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        // Ignore resume failure
+      }
+    }
+    const buffer = await this.ensureBakedCryDecoded();
+    if (buffer && this.playBakedWhaleCry(emotion)) {
+      return;
+    }
+    this.playEmotionCry(emotion);
+  }
+
   public playClick() {
     if (this.muted) return;
     this.initCtx();
@@ -806,6 +999,17 @@ class SoundManager {
   private sandstormTimer: number | null = null;
   private isSandstormActive = false;
 
+  public refreshSandstormRaveTrack() {
+    if (!this.isSandstormActive) return;
+    stopCustomRaveMusic();
+    if (this.sandstormTimer !== null) {
+      clearTimeout(this.sandstormTimer);
+      this.sandstormTimer = null;
+    }
+    this.isSandstormActive = false;
+    this.startSandstormRave();
+  }
+
   public startSandstormRave() {
     if (this.muted) return;
     if (this.isSandstormActive) return;
@@ -813,7 +1017,7 @@ class SoundManager {
     this.isSandstormActive = true;
 
     // Check if user uploaded a custom MP3 rave track
-    if (playCustomRaveMusic(this.muted ? 0 : 0.85)) {
+    if (playCustomRaveMusic(this.muted ? 0 : undefined)) {
       return;
     }
 

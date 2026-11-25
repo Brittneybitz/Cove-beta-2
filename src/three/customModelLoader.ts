@@ -13,6 +13,7 @@ export interface LoadedCustomRig extends CreatureRig {
 }
 
 export function sanitizeAndFixModelMaterials(root: THREE.Object3D, customSkinTexture?: THREE.Texture | null) {
+  root.visible = true;
   root.traverse((child) => {
     // Ensure all meshes are visible and never frustum-culled
     child.visible = true;
@@ -24,17 +25,36 @@ export function sanitizeAndFixModelMaterials(root: THREE.Object3D, customSkinTex
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
 
-      // Only apply custom skin texture if explicitly provided by the user
-      if (customSkinTexture) {
-        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        materials.forEach((mat) => {
-          if (!mat) return;
-          (mat as any).map = customSkinTexture;
+      if (mesh.geometry) {
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      }
+
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      materials.forEach((mat) => {
+        if (!mat) return;
+        const m = mat as any;
+        m.visible = true;
+        // Fix exported 0-opacity glitches on custom GLBs
+        if (m.transparent && typeof m.opacity === 'number' && m.opacity <= 0.05) {
+          m.opacity = 1.0;
+          m.transparent = false;
+        }
+        // Keep thin/single-sided custom fins visible from all camera angles
+        m.side = THREE.DoubleSide;
+        // Prevent completely pitch-black metallic silhouettes if an untextured dark mesh has metalness=1
+        if (typeof m.metalness === 'number' && m.metalness > 0.85 && m.color && m.color.getHex() === 0 && !m.map) {
+          m.metalness = 0.35;
+        }
+
+        // Only apply custom skin texture if explicitly provided by the user
+        if (customSkinTexture) {
+          m.map = customSkinTexture;
           customSkinTexture.colorSpace = THREE.SRGBColorSpace;
           customSkinTexture.needsUpdate = true;
-          mat.needsUpdate = true;
-        });
-      }
+        }
+        m.needsUpdate = true;
+      });
     }
   });
 }
@@ -114,6 +134,118 @@ export async function loadGLTFUrl(url: string): Promise<THREE.Group> {
   });
 }
 
+function measureObjectBounds(root: THREE.Object3D): THREE.Box3 {
+  root.updateMatrixWorld(true);
+  root.traverse((obj) => {
+    if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+      const skinned = obj as THREE.SkinnedMesh;
+      skinned.skeleton?.update();
+    }
+  });
+  root.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const maxAxis = Math.max(size.x, size.y, size.z);
+
+  if (!box.isEmpty() && Number.isFinite(maxAxis) && maxAxis >= 0.0005) {
+    return box;
+  }
+
+  // Fallback: compute bounds from raw mesh geometries transformed by matrixWorld
+  const fallbackBox = new THREE.Box3();
+  const tempBox = new THREE.Box3();
+  root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.geometry.boundingBox) {
+        mesh.geometry.computeBoundingBox();
+      }
+      if (mesh.geometry.boundingBox) {
+        tempBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+        fallbackBox.union(tempBox);
+      }
+    }
+  });
+
+  return fallbackBox;
+}
+
+function normalizeModelIntoWrapper(
+  cloned: THREE.Group,
+  targetDim: number,
+  configScale: number | undefined,
+  offsetY: number | undefined,
+  rotationYDeg: number | undefined,
+  groundBase: boolean
+): {
+  modelWrapper: THREE.Group;
+  scaleGroup: THREE.Group;
+  scaledSize: THREE.Vector3;
+} {
+  const bbox = measureObjectBounds(cloned);
+  const size = bbox.getSize(new THREE.Vector3());
+  const center = bbox.getCenter(new THREE.Vector3());
+
+  const maxAxis = Math.max(size.x, size.y, size.z);
+  const safeMaxAxis = Number.isFinite(maxAxis) && maxAxis > 0.0005 ? maxAxis : targetDim;
+  const clampedUserScale = THREE.MathUtils.clamp(configScale || 1.0, 0.05, 8.0);
+  const baseScale = targetDim / safeMaxAxis;
+  const finalScale = THREE.MathUtils.clamp(baseScale * clampedUserScale, 0.0001, 500);
+
+  // Wrap cloned inside scaleGroup so we NEVER overwrite embedded GLTF root scale (e.g. 0.01 cm->m)
+  const scaleGroup = new THREE.Group();
+  scaleGroup.add(cloned);
+  scaleGroup.scale.setScalar(finalScale);
+
+  const yOffset = offsetY || 0;
+  scaleGroup.position.set(
+    -center.x * finalScale,
+    (groundBase ? -bbox.min.y : -center.y) * finalScale + yOffset,
+    -center.z * finalScale
+  );
+
+  const modelWrapper = new THREE.Group();
+  modelWrapper.add(scaleGroup);
+
+  // Post-scale safety verification: prevent SkinnedMesh/root-transform quirks from blowing up or shrinking into a speck
+  modelWrapper.updateMatrixWorld(true);
+  const verifiedBox = new THREE.Box3().setFromObject(scaleGroup);
+  const verifiedSize = verifiedBox.getSize(new THREE.Vector3());
+  const verifiedMax = Math.max(verifiedSize.x, verifiedSize.y, verifiedSize.z);
+  const expectedMax = targetDim * clampedUserScale;
+
+  if (
+    Number.isFinite(verifiedMax) &&
+    verifiedMax > 0.0001 &&
+    (verifiedMax > expectedMax * 1.15 || verifiedMax < expectedMax * 0.72)
+  ) {
+    const correction = THREE.MathUtils.clamp(expectedMax / verifiedMax, 0.001, 1000);
+    scaleGroup.scale.multiplyScalar(correction);
+    scaleGroup.updateMatrixWorld(true);
+
+    const correctedBox = new THREE.Box3().setFromObject(scaleGroup);
+    const correctedCenter = correctedBox.getCenter(new THREE.Vector3());
+    scaleGroup.position.x -= correctedCenter.x;
+    scaleGroup.position.z -= correctedCenter.z;
+    if (groundBase) {
+      scaleGroup.position.y -= correctedBox.min.y - yOffset;
+    } else {
+      scaleGroup.position.y -= correctedCenter.y - yOffset;
+    }
+  }
+
+  modelWrapper.updateMatrixWorld(true);
+  const finalBox = new THREE.Box3().setFromObject(scaleGroup);
+  const scaledSize = finalBox.getSize(new THREE.Vector3());
+
+  if (rotationYDeg) {
+    modelWrapper.rotation.y = (rotationYDeg * Math.PI) / 180;
+  }
+
+  return { modelWrapper, scaleGroup, scaledSize };
+}
+
 export function buildRigFromCustomModel(
   modelScene: THREE.Group,
   target: ModelTarget,
@@ -125,20 +257,11 @@ export function buildRigFromCustomModel(
   const root = new THREE.Group();
 
   // Clone scene using SkeletonUtils.clone to properly deep-clone SkinnedMeshes & bones!
-  // Normal Object3D.clone(true) leaves SkinnedMeshes bound to the original skeleton,
-  // causing all instances to render frozen on top of each other at origin (0, 0, 0).
   const cloned = SkeletonUtils.clone(modelScene) as THREE.Group;
 
   // Apply materials sanitization and optional skin texture to cloned instance
   sanitizeAndFixModelMaterials(cloned, customSkinTexture);
 
-  // Measure bounding box to normalize scale
-  const bbox = new THREE.Box3().setFromObject(cloned);
-  const size = bbox.getSize(new THREE.Vector3());
-  const center = bbox.getCenter(new THREE.Vector3());
-
-  // Desired reference size per creature
-  // Desired reference size per creature & world item
   const targetDimensionMap: Record<ModelTarget, number> = {
     orca: 4.8,
     humpback: 5.8,
@@ -150,7 +273,7 @@ export function buildRigFromCustomModel(
     hammerhead: 4.5,
     manta: 4.6,
     turtle: 3.2,
-    fish: 0.9,
+    fish: 2.0,
     house: 5.5,
     kelp: 8.0,
     coral: 4.5,
@@ -161,36 +284,22 @@ export function buildRigFromCustomModel(
   };
 
   const targetDim = targetDimensionMap[target] || 4.0;
-  const maxAxis = Math.max(size.x, size.y, size.z) || 1;
-  const baseScale = targetDim / maxAxis;
-  const finalScale = baseScale * (config.scale || 1.0);
-
-  // Group wrapper to handle rotation orientation (e.g. 180 flip if model was authored backwards)
-  const modelWrapper = new THREE.Group();
-  modelWrapper.add(cloned);
-
-  cloned.scale.setScalar(finalScale);
-
-  // Re-center geometry within wrapper
-  cloned.position.x = -center.x * finalScale;
-  cloned.position.y = -center.y * finalScale + (config.offsetY || 0);
-  cloned.position.z = -center.z * finalScale;
-
-  let currentRotYDeg = config.rotationY || 0;
-
-  // Apply manual rotation offset if specified (e.g. 180 degrees)
-  if (currentRotYDeg) {
-    modelWrapper.rotation.y = (currentRotYDeg * Math.PI) / 180;
-  }
+  const { modelWrapper, scaleGroup, scaledSize } = normalizeModelIntoWrapper(
+    cloned,
+    targetDim,
+    config.scale,
+    config.offsetY,
+    config.rotationY,
+    false
+  );
 
   root.add(modelWrapper);
 
   // Add Nameplate
   const nameSprite = createNameplate(displayName, badgeText);
-  nameSprite.position.set(0, (size.y * finalScale) / 2 + 1.8 + (config.offsetY || 0), 0);
+  nameSprite.position.set(0, scaledSize.y / 2 + 1.8 + (config.offsetY || 0), 0);
   root.add(nameSprite);
 
-  // Return animated rig
   const validCreatureTypes: CreatureType[] = [
     'orca',
     'humpback',
@@ -210,17 +319,15 @@ export function buildRigFromCustomModel(
   return {
     root,
     modelWrapper,
-    innerMesh: cloned,
+    innerMesh: scaleGroup,
     nameSprite,
     creatureType,
     isCustomModel: true,
     setRotationYOffset: (deg: number) => {
-      currentRotYDeg = deg;
       modelWrapper.rotation.y = (deg * Math.PI) / 180;
     },
     updateAnimation: (time: number, speedMultiplier: number) => {
       const freq = time * 4.5 * speedMultiplier;
-      // Gentle natural undulating yaw, pitch & sway inside the modelWrapper
       modelWrapper.rotation.z = Math.sin(freq * 0.5) * 0.06;
       modelWrapper.position.y = Math.sin(freq * 0.8) * 0.25;
     },
@@ -241,10 +348,6 @@ export function createCustomWorldMesh(
   const cloned = SkeletonUtils.clone(modelScene) as THREE.Group;
   sanitizeAndFixModelMaterials(cloned, customSkinTexture);
 
-  const bbox = new THREE.Box3().setFromObject(cloned);
-  const size = bbox.getSize(new THREE.Vector3());
-  const center = bbox.getCenter(new THREE.Vector3());
-
   const targetDimensionMap: Partial<Record<ModelTarget, number>> = {
     house: 5.5,
     kelp: 8.0,
@@ -255,30 +358,20 @@ export function createCustomWorldMesh(
   };
 
   const targetDim = targetDimensionMap[target] || 5.0;
-  const maxAxis = Math.max(size.x, size.y, size.z) || 1;
-  const baseScale = targetDim / maxAxis;
-  const finalScale = baseScale * (config.scale || 1.0);
-
-  const modelWrapper = new THREE.Group();
-  modelWrapper.add(cloned);
-
-  cloned.scale.setScalar(finalScale);
-
-  // Re-center model and position base flush on the seabed floor
-  cloned.position.x = -center.x * finalScale;
-  cloned.position.y = -bbox.min.y * finalScale + (config.offsetY || 0);
-  cloned.position.z = -center.z * finalScale;
-
-  const currentRotYDeg = config.rotationY || 0;
-  if (currentRotYDeg) {
-    modelWrapper.rotation.y = (currentRotYDeg * Math.PI) / 180;
-  }
+  const { modelWrapper, scaledSize } = normalizeModelIntoWrapper(
+    cloned,
+    targetDim,
+    config.scale,
+    config.offsetY,
+    config.rotationY,
+    true
+  );
 
   root.add(modelWrapper);
 
   if (displayName) {
     const nameSprite = createNameplate(displayName, badgeText);
-    nameSprite.position.set(0, size.y * finalScale + 2.0 + (config.offsetY || 0), 0);
+    nameSprite.position.set(0, scaledSize.y + 2.0 + (config.offsetY || 0), 0);
     nameSprite.scale.set(3.0, 0.85, 1);
     root.add(nameSprite);
   }
@@ -311,30 +404,17 @@ export function createCustomFishMesh(
   const cloned = SkeletonUtils.clone(modelScene) as THREE.Group;
   sanitizeAndFixModelMaterials(cloned, customSkinTexture);
 
-  const bbox = new THREE.Box3().setFromObject(cloned);
-  const size = bbox.getSize(new THREE.Vector3());
-  const center = bbox.getCenter(new THREE.Vector3());
+  const { modelWrapper } = normalizeModelIntoWrapper(
+    cloned,
+    2.0,
+    config.scale,
+    config.offsetY,
+    config.rotationY,
+    false
+  );
 
-  const targetDim = 1.0; // Reference length for schooling fish
-  const maxAxis = Math.max(size.x, size.y, size.z) || 1;
-  const baseScale = targetDim / maxAxis;
-  const finalScale = baseScale * (config.scale || 1.0);
-
-  const modelWrapper = new THREE.Group();
-  modelWrapper.add(cloned);
-
-  cloned.scale.setScalar(finalScale);
-
-  // Center model inside the wrapper
-  cloned.position.x = -center.x * finalScale;
-  cloned.position.y = -center.y * finalScale + (config.offsetY || 0);
-  cloned.position.z = -center.z * finalScale;
-
-  const currentRotYDeg = config.rotationY || 0;
-  if (currentRotYDeg) {
-    modelWrapper.rotation.y = (currentRotYDeg * Math.PI) / 180;
-  }
-
+  root.visible = true;
+  modelWrapper.visible = true;
   root.add(modelWrapper);
 
   root.userData = { isFish: true, targetType: 'fish' };

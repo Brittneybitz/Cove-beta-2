@@ -1,4 +1,10 @@
 import { CreatureType } from '../types/game';
+import {
+  fetchProjectManifest,
+  resolvePublicAssetUrl,
+  syncModelToProjectServer,
+  deleteModelOnProjectServer,
+} from './projectAssetsClient';
 
 export type WorldSceneryTarget = 'house' | 'kelp' | 'coral' | 'memorial' | 'shipwreck' | 'gem' | 'sandFloor';
 export type ModelTarget = CreatureType | 'fish' | WorldSceneryTarget;
@@ -24,10 +30,12 @@ export interface CustomModelConfig {
   target: ModelTarget;
   sourceType: 'default' | 'url' | 'file';
   url?: string;
+  assetUrl?: string;
   fileName?: string;
   fileBuffer?: ArrayBuffer;
   base64Data?: string;
   skinFileName?: string;
+  skinAssetUrl?: string;
   skinBuffer?: ArrayBuffer;
   skinBase64?: string;
   scale: number;
@@ -39,27 +47,52 @@ export interface CustomModelConfig {
 const DB_NAME = 'WhaleCoveModelDB';
 const DB_VERSION = 3;
 const STORE_NAME = 'custom_models';
+const DELETED_MARKERS_KEY = 'whale_cove_models_deleted';
 
-// ArrayBuffer to Base64 helper
+// Chunked ArrayBuffer to Base64 helper (fast for large GLBs)
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  let binary = '';
   const bytes = new Uint8Array(buffer);
-  const len = bytes.byteLength;
-  for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    parts.push(String.fromCharCode(...chunk));
   }
-  return window.btoa(binary);
+  return window.btoa(parts.join(''));
 }
 
 // Base64 to ArrayBuffer helper
 export function base64ToArrayBuffer(base64: string): ArrayBuffer {
-  const binaryString = window.atob(base64);
+  const clean = base64.includes(',') ? base64.split(',')[1] : base64;
+  const binaryString = window.atob(clean);
   const len = binaryString.length;
   const bytes = new Uint8Array(len);
   for (let i = 0; i < len; i++) {
     bytes[i] = binaryString.charCodeAt(i);
   }
   return bytes.buffer;
+}
+
+function getDeletedMarkers(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(DELETED_MARKERS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function setDeletedMarker(target: string, ts?: number): void {
+  try {
+    const markers = getDeletedMarkers();
+    if (ts === undefined) {
+      delete markers[target];
+    } else {
+      markers[target] = ts;
+    }
+    localStorage.setItem(DELETED_MARKERS_KEY, JSON.stringify(markers));
+  } catch {
+    // ignore
+  }
 }
 
 function openDB(): Promise<IDBDatabase> {
@@ -84,20 +117,36 @@ function openDB(): Promise<IDBDatabase> {
 }
 
 export async function saveCustomModel(config: CustomModelConfig): Promise<void> {
-  // If we have an ArrayBuffer and no base64, create base64 backup
+  const now = Date.now();
+  setDeletedMarker(config.target, undefined);
+
+  let fileBuffer = config.fileBuffer;
   let base64 = config.base64Data;
-  if (config.fileBuffer && !base64) {
+  if (fileBuffer && !base64) {
     try {
-      base64 = arrayBufferToBase64(config.fileBuffer);
+      base64 = arrayBufferToBase64(fileBuffer);
+    } catch {
+      // ignore
+    }
+  } else if (base64 && !fileBuffer) {
+    try {
+      fileBuffer = base64ToArrayBuffer(base64);
     } catch {
       // ignore
     }
   }
 
+  let skinBuffer = config.skinBuffer;
   let skinBase64 = config.skinBase64;
-  if (config.skinBuffer && !skinBase64) {
+  if (skinBuffer && !skinBase64) {
     try {
-      skinBase64 = arrayBufferToBase64(config.skinBuffer);
+      skinBase64 = arrayBufferToBase64(skinBuffer);
+    } catch {
+      // ignore
+    }
+  } else if (skinBase64 && !skinBuffer) {
+    try {
+      skinBuffer = base64ToArrayBuffer(skinBase64);
     } catch {
       // ignore
     }
@@ -105,9 +154,11 @@ export async function saveCustomModel(config: CustomModelConfig): Promise<void> 
 
   const modelRecord: CustomModelConfig = {
     ...config,
+    fileBuffer,
     base64Data: base64,
-    skinBase64: skinBase64,
-    lastUpdated: Date.now(),
+    skinBuffer,
+    skinBase64,
+    lastUpdated: now,
   };
 
   try {
@@ -120,76 +171,57 @@ export async function saveCustomModel(config: CustomModelConfig): Promise<void> 
       req.onerror = () => reject(req.error);
     });
   } catch {
-    // If IndexedDB fails, save metadata in localStorage
+    // Fallback handled by localStorage
   }
 
-  // Also store metadata in localStorage for instant synchronization
   try {
     const meta = JSON.parse(localStorage.getItem('whale_cove_models_meta') || '{}');
     meta[config.target] = {
       target: config.target,
       sourceType: config.sourceType,
       url: config.url,
+      assetUrl: config.assetUrl,
       fileName: config.fileName,
       skinFileName: config.skinFileName,
+      skinAssetUrl: config.skinAssetUrl,
       scale: config.scale,
       offsetY: config.offsetY,
       rotationY: config.rotationY || 0,
-      lastUpdated: Date.now(),
-      base64Data: base64 && base64.length < 2500000 ? base64 : undefined,
-      skinBase64: skinBase64 && skinBase64.length < 2500000 ? skinBase64 : undefined,
+      lastUpdated: now,
+      base64Data: base64 && base64.length < 2_500_000 ? base64 : undefined,
+      skinBase64: skinBase64 && skinBase64.length < 2_500_000 ? skinBase64 : undefined,
     };
     localStorage.setItem('whale_cove_models_meta', JSON.stringify(meta));
   } catch {
     // Storage quota protection
   }
+
+  // Persist to AI Studio / Express project bundle under public/assets/custom/
+  await syncModelToProjectServer({
+    target: config.target,
+    sourceType: config.sourceType,
+    url: config.url,
+    fileName: config.fileName,
+    base64Data: base64,
+    preserveExistingModel: config.sourceType === 'file' && !base64 && !!config.assetUrl,
+    skinFileName: config.skinFileName,
+    skinBase64,
+    preserveExistingSkin: !!config.skinFileName && !skinBase64 && !!config.skinAssetUrl,
+    scale: config.scale,
+    offsetY: config.offsetY,
+    rotationY: config.rotationY || 0,
+    lastUpdated: now,
+  });
 }
 
 export async function getCustomModel(target: ModelTarget): Promise<CustomModelConfig | null> {
-  try {
-    const db = await openDB();
-    const result = await new Promise<CustomModelConfig | null>((resolve) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.get(target);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    });
-
-    if (result) {
-      if (!result.fileBuffer && result.base64Data) {
-        result.fileBuffer = base64ToArrayBuffer(result.base64Data);
-      }
-      if (!result.skinBuffer && result.skinBase64) {
-        result.skinBuffer = base64ToArrayBuffer(result.skinBase64);
-      }
-      return result;
-    }
-  } catch {
-    // Fallback to localStorage
-  }
-
-  try {
-    const meta = JSON.parse(localStorage.getItem('whale_cove_models_meta') || '{}');
-    const item = meta[target];
-    if (item) {
-      if (item.base64Data) {
-        item.fileBuffer = base64ToArrayBuffer(item.base64Data);
-      }
-      if (item.skinBase64) {
-        item.skinBuffer = base64ToArrayBuffer(item.skinBase64);
-      }
-      return item;
-    }
-  } catch {
-    // ignore
-  }
-
-  return null;
+  const all = await getAllCustomModels();
+  return all[target] || null;
 }
 
 export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomModelConfig>> {
   const result = {} as Record<ModelTarget, CustomModelConfig>;
+  const deletedMarkers = getDeletedMarkers();
 
   // 1. Load from IndexedDB
   try {
@@ -202,10 +234,14 @@ export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomMo
         const list = req.result as CustomModelConfig[];
         list.forEach((item) => {
           if (!item.fileBuffer && item.base64Data) {
-            item.fileBuffer = base64ToArrayBuffer(item.base64Data);
+            try {
+              item.fileBuffer = base64ToArrayBuffer(item.base64Data);
+            } catch {}
           }
           if (!item.skinBuffer && item.skinBase64) {
-            item.skinBuffer = base64ToArrayBuffer(item.skinBase64);
+            try {
+              item.skinBuffer = base64ToArrayBuffer(item.skinBase64);
+            } catch {}
           }
           result[item.target] = item;
         });
@@ -217,7 +253,7 @@ export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomMo
     // fallback
   }
 
-  // 2. Fallback / Merge from localStorage metadata if IndexedDB missed anything
+  // 2. Merge from localStorage metadata if IndexedDB missed anything
   try {
     const meta = JSON.parse(localStorage.getItem('whale_cove_models_meta') || '{}');
     Object.keys(meta).forEach((key) => {
@@ -225,10 +261,14 @@ export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomMo
       if (!result[t] && meta[t]) {
         const item = meta[t];
         if (item.base64Data && !item.fileBuffer) {
-          item.fileBuffer = base64ToArrayBuffer(item.base64Data);
+          try {
+            item.fileBuffer = base64ToArrayBuffer(item.base64Data);
+          } catch {}
         }
         if (item.skinBase64 && !item.skinBuffer) {
-          item.skinBuffer = base64ToArrayBuffer(item.skinBase64);
+          try {
+            item.skinBuffer = base64ToArrayBuffer(item.skinBase64);
+          } catch {}
         }
         result[t] = item;
       }
@@ -237,10 +277,56 @@ export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomMo
     // ignore
   }
 
+  // 3. Merge project-persisted manifest assets (public/assets/custom/manifest.json)
+  // Ensures shared URLs, phones, tablets, and dist builds always reflect AI Studio loaded assets
+  try {
+    const manifest = await fetchProjectManifest();
+    if (manifest && manifest.models) {
+      for (const [key, entry] of Object.entries(manifest.models)) {
+        const t = key as ModelTarget;
+        const manifestUpdated = entry.lastUpdated || 0;
+        const deletedAt = deletedMarkers[t] || 0;
+        if (deletedAt > manifestUpdated) continue;
+
+        const existing = result[t];
+        const existingHasAsset =
+          existing &&
+          ((existing.sourceType === 'file' && (existing.fileBuffer || existing.base64Data || existing.assetUrl)) ||
+            (existing.sourceType === 'url' && existing.url) ||
+            existing.skinBuffer ||
+            existing.skinBase64 ||
+            existing.skinAssetUrl ||
+            existing.skinFileName);
+
+        const existingUpdated = existing?.lastUpdated || 0;
+
+        if (!existing || !existingHasAsset || manifestUpdated > existingUpdated) {
+          result[t] = {
+            target: t,
+            sourceType: entry.sourceType || 'default',
+            url: entry.url,
+            assetUrl: entry.modelPath ? resolvePublicAssetUrl(entry.modelPath) : undefined,
+            fileName: entry.fileName,
+            skinFileName: entry.skinFileName,
+            skinAssetUrl: entry.skinPath ? resolvePublicAssetUrl(entry.skinPath) : undefined,
+            scale: typeof entry.scale === 'number' ? entry.scale : t === 'sandFloor' ? 10 : 1.0,
+            offsetY: typeof entry.offsetY === 'number' ? entry.offsetY : 0,
+            rotationY: typeof entry.rotationY === 'number' ? entry.rotationY : 0,
+            lastUpdated: manifestUpdated,
+          };
+        }
+      }
+    }
+  } catch {
+    // Ignore manifest fetch failure
+  }
+
   return result;
 }
 
 export async function deleteCustomModel(target: ModelTarget): Promise<void> {
+  setDeletedMarker(target, Date.now());
+
   try {
     const db = await openDB();
     await new Promise<void>((resolve, reject) => {
@@ -261,6 +347,8 @@ export async function deleteCustomModel(target: ModelTarget): Promise<void> {
   } catch {
     // ignore
   }
+
+  await deleteModelOnProjectServer(target);
 }
 
 export interface ModelExportPreset {

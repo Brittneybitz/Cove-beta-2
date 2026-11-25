@@ -192,7 +192,7 @@ export const WhaleCryStudioModal: React.FC<WhaleCryStudioModalProps> = ({
     await deleteCustomCry(emotion);
     await loadCries();
     onCryUpdated?.(emotion);
-    showToast(`Restored default procedural sound for "${emotion.toUpperCase()}".`);
+    showToast(`Restored baked orca cry for "${emotion.toUpperCase()}".`);
   };
 
   // Export & Import Sound Packs
@@ -237,29 +237,29 @@ export const WhaleCryStudioModal: React.FC<WhaleCryStudioModalProps> = ({
   const currentRecord = cries[activeTab];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-slate-900 border-2 border-cyan-400 rounded-3xl p-6 w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl relative text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="bg-slate-900 border-2 border-cyan-400 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 w-full max-w-2xl max-h-[94dvh] overflow-hidden flex flex-col shadow-2xl relative text-slate-100">
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/50 flex items-center justify-center text-cyan-300">
-              <Mic size={22} />
+        <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/50 flex items-center justify-center text-cyan-300 shrink-0">
+              <Mic size={20} />
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-cyan-300 flex items-center gap-2">
-                Whale Cry Sound Studio
-                <span className="text-xs bg-cyan-950 border border-cyan-500/40 text-cyan-200 px-2.5 py-0.5 rounded-full font-semibold">
-                  7 Emotion Categories
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-bold text-cyan-300 flex items-center gap-2 flex-wrap">
+                <span>Whale Cry Sound Studio</span>
+                <span className="text-[10px] sm:text-xs bg-cyan-950 border border-cyan-500/40 text-cyan-200 px-2 py-0.5 rounded-full font-semibold">
+                  7 Categories
                 </span>
               </h2>
-              <p className="text-xs text-slate-400">
-                Record or upload your own audio files for Oreo & Pod whale vocalizations!
+              <p className="text-[10px] sm:text-xs text-slate-400 truncate">
+                Record or upload custom vocalizations — synced across reloads & devices!
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white rounded-full hover:bg-slate-800 transition"
+            className="w-9 h-9 bg-slate-800/80 text-slate-300 hover:text-white rounded-xl hover:bg-slate-700 transition flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X size={20} />
           </button>
@@ -309,8 +309,8 @@ export const WhaleCryStudioModal: React.FC<WhaleCryStudioModalProps> = ({
                     <CheckCircle size={12} /> Custom Cry Active
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
-                    <Volume2 size={12} /> Default Synth
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-cyan-950/70 border border-cyan-500/40 text-cyan-200">
+                    <Volume2 size={12} /> Baked Orca Cry
                   </span>
                 )}
               </div>
@@ -394,7 +394,7 @@ export const WhaleCryStudioModal: React.FC<WhaleCryStudioModalProps> = ({
                   className="text-[11px] text-slate-400 hover:text-red-300 flex items-center gap-1.5 py-1 px-2.5 rounded-lg hover:bg-red-950/40 border border-transparent hover:border-red-800/40 transition"
                 >
                   <RotateCcw size={12} />
-                  <span>Reset to default synth sound</span>
+                  <span>Reset to baked whale cry</span>
                 </button>
               </div>
             )}
@@ -430,8 +430,8 @@ export const WhaleCryStudioModal: React.FC<WhaleCryStudioModalProps> = ({
                           Custom
                         </span>
                       ) : (
-                        <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-md">
-                          Synth
+                        <span className="text-[10px] bg-cyan-950/70 border border-cyan-500/30 text-cyan-300 px-2 py-0.5 rounded-md">
+                          Baked
                         </span>
                       )}
                       <button
@@ -479,7 +479,7 @@ export const WhaleCryStudioModal: React.FC<WhaleCryStudioModalProps> = ({
 
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition shadow-lg"
+            className="px-5 py-2.5 min-h-[42px] rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition shadow-lg cursor-pointer"
           >
             Done
           </button>

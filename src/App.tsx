@@ -24,10 +24,12 @@ import {
 import { ExpeditionModal, ExpeditionMission } from './components/ExpeditionModal';
 import { CraftingShopModal } from './components/CraftingShopModal';
 import { CustomSoundStudioModal } from './components/CustomSoundStudioModal';
+import type { CustomSoundSlot } from './services/customSoundStorage';
 import { ShellHouseInteriorModal } from './components/ShellHouseInteriorModal';
 import { DramaNotificationModal, DramaEvent } from './components/DramaNotificationModal';
 import { DailyQuestsModal } from './components/DailyQuestsModal';
 import { StarterTutorialModal } from './components/StarterTutorialModal';
+import { TitleScreen } from './components/TitleScreen';
 import { TycoonCareerModal } from './components/TycoonCareerModal';
 import { OverworldWorkerCard } from './components/OverworldWorkerCard';
 import { SaveManagerModal } from './components/SaveManagerModal';
@@ -75,10 +77,15 @@ import {
   deleteCustomModel,
   ModelExportPreset,
 } from './services/customModelStorage';
+import { ensureCustomSoundsLoaded } from './services/customSoundStorage';
+import { getAllCustomCries } from './services/customCryStorage';
 import { soundManager } from './audio/soundManager';
 import { whistleDetector } from './audio/whistleDetector';
 import { organicAudioController } from './audio/organicAudioController';
 import { gamepadService } from './services/gamepadService';
+
+export type ScreenOrientationMode = 'auto' | 'landscape' | 'portrait';
+export type UiScaleMode = 'auto' | 'compact' | 'standard';
 
 const DEFAULT_MODELS_STATE: Record<ModelTarget, CustomModelConfig> = {
   // Whales
@@ -546,6 +553,11 @@ export default function App() {
   const [activeCourtCase, setActiveCourtCase] = useState<CourtCaseData | null>(null);
   const [isJailOpen, setIsJailOpen] = useState(false);
   const [isCustomSoundStudioOpen, setIsCustomSoundStudioOpen] = useState(false);
+  const [customSoundInitialSlot, setCustomSoundInitialSlot] = useState<CustomSoundSlot | undefined>(undefined);
+  const openCustomSoundStudio = (slot?: CustomSoundSlot) => {
+    setCustomSoundInitialSlot(slot);
+    setIsCustomSoundStudioOpen(true);
+  };
   const [selectedHouseInteriorId, setSelectedHouseInteriorId] = useState<string | null>(null);
   const [threatLevelCap, setThreatLevelCap] = useState<number>(1);
   const [threatSurgeSeconds, setThreatSurgeSeconds] = useState<number>(300);
@@ -605,6 +617,9 @@ export default function App() {
       });
     });
   };
+
+  // Title Screen (Fade-in splash with Whale Cove emblem & Start trigger)
+  const [showTitleScreen, setShowTitleScreen] = useState(true);
 
   // Starter Tutorial & Guide (Auto opens on first visit with coin rewards)
   const [isStarterTutorialOpen, setIsStarterTutorialOpen] = useState(() => {
@@ -920,11 +935,92 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isResourcesHidden, setIsResourcesHidden] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('whale_cove_resources_hidden') === 'true';
+      const saved = localStorage.getItem('whale_cove_resources_hidden');
+      if (saved !== null) return saved === 'true';
+      return typeof window !== 'undefined' && window.innerWidth < 900;
     } catch {
       return false;
     }
   });
+
+  // Custom Screen Orientation & Responsive UI Scale
+  const [screenOrientation, setScreenOrientation] = useState<ScreenOrientationMode>(() => {
+    try {
+      const saved = localStorage.getItem('whale_cove_screen_orientation');
+      if (saved === 'landscape' || saved === 'portrait' || saved === 'auto') return saved;
+    } catch {}
+    return 'auto';
+  });
+
+  const [uiScale, setUiScale] = useState<UiScaleMode>(() => {
+    try {
+      const saved = localStorage.getItem('whale_cove_ui_scale');
+      if (saved === 'compact' || saved === 'standard' || saved === 'auto') return saved;
+    } catch {}
+    return 'auto';
+  });
+
+  const [viewportDims, setViewportDims] = useState<{ width: number; height: number }>(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
+
+  useEffect(() => {
+    const updateDims = () => {
+      setViewportDims({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', updateDims);
+    window.addEventListener('orientationchange', updateDims);
+    return () => {
+      window.removeEventListener('resize', updateDims);
+      window.removeEventListener('orientationchange', updateDims);
+    };
+  }, []);
+
+  const handleChangeScreenOrientation = async (mode: ScreenOrientationMode) => {
+    setScreenOrientation(mode);
+    try {
+      localStorage.setItem('whale_cove_screen_orientation', mode);
+    } catch {}
+
+    const orientationApi = (typeof screen !== 'undefined' ? screen.orientation : null) as
+      | (ScreenOrientation & { lock?: (o: string) => Promise<void>; unlock?: () => void })
+      | null;
+
+    if (orientationApi) {
+      try {
+        if (mode === 'auto') {
+          orientationApi.unlock?.();
+        } else {
+          await orientationApi.lock?.(mode);
+        }
+      } catch {
+        // Browsers outside fullscreen or inside iframes block native OS lock;
+        // container aspect-framing below handles visual orientation seamlessly.
+      }
+    }
+    showToast(
+      mode === 'auto'
+        ? '📱 Screen Orientation: Auto (Responsive)'
+        : mode === 'landscape'
+        ? '📱 Screen Orientation: Landscape Frame'
+        : '📱 Screen Orientation: Portrait Frame'
+    );
+  };
+
+  const handleChangeUiScale = (mode: UiScaleMode) => {
+    setUiScale(mode);
+    try {
+      localStorage.setItem('whale_cove_ui_scale', mode);
+    } catch {}
+    showToast(
+      mode === 'auto'
+        ? '📐 UI Scale: Auto (Mobile & Tablet Fit)'
+        : mode === 'compact'
+        ? '📐 UI Scale: Compact Mobile'
+        : '📐 UI Scale: Standard Desktop'
+    );
+  };
 
   const handleToggleResources = () => {
     setIsResourcesHidden((prev) => {
@@ -1055,7 +1151,7 @@ export default function App() {
     return () => unsub();
   }, [isNintendogsMode, activeTabIdx]);
 
-  // Load saved models from browser IndexedDB
+  // Load saved models, custom MP3 sounds, and custom whale cries on startup
   useEffect(() => {
     getAllCustomModels()
       .then((stored) => {
@@ -1067,6 +1163,9 @@ export default function App() {
         }
       })
       .catch(() => {});
+
+    ensureCustomSoundsLoaded().catch(() => {});
+    getAllCustomCries().catch(() => {});
   }, []);
 
   const customModelCount = Object.values(customModels).filter(
@@ -1699,12 +1798,31 @@ export default function App() {
 
   // Custom Model Actions
   const handleSaveModel = async (config: CustomModelConfig) => {
-    await saveCustomModel(config);
-    setCustomModels((prev) => ({
-      ...prev,
-      [config.target]: config,
-    }));
-    showToast(`Saved 3D model for ${config.target}!`);
+    const stampedConfig: CustomModelConfig = {
+      ...config,
+      lastUpdated: Date.now(),
+    };
+    await saveCustomModel(stampedConfig);
+    try {
+      const refreshed = await getAllCustomModels();
+      if (refreshed && refreshed[config.target]) {
+        setCustomModels((prev) => ({
+          ...prev,
+          ...refreshed,
+        }));
+      } else {
+        setCustomModels((prev) => ({
+          ...prev,
+          [config.target]: stampedConfig,
+        }));
+      }
+    } catch {
+      setCustomModels((prev) => ({
+        ...prev,
+        [config.target]: stampedConfig,
+      }));
+    }
+    showToast(`Saved & synced 3D model for ${config.target}!`);
   };
 
   const handleResetModel = async (target: ModelTarget) => {
@@ -3406,8 +3524,25 @@ export default function App() {
     showToast(`🪙 +${amount} Coins Earned! ${reason}`);
   };
 
+  const isPhysicalLandscape = viewportDims.width >= viewportDims.height;
+  const stageClass =
+    screenOrientation === 'portrait' && isPhysicalLandscape
+      ? 'relative h-full aspect-[9/16] max-w-full overflow-hidden bg-slate-950 border-x border-sky-500/30 shadow-2xl'
+      : screenOrientation === 'landscape' && !isPhysicalLandscape
+      ? 'relative w-full aspect-video max-h-full overflow-hidden bg-slate-950 border-y border-sky-500/30 shadow-2xl'
+      : 'relative w-full h-full overflow-hidden bg-slate-950';
+
+  const isCompactUi =
+    uiScale === 'compact' ||
+    (uiScale === 'auto' && (viewportDims.width < 900 || screenOrientation === 'portrait'));
+
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans">
+    <div
+      className={`relative w-screen h-[100dvh] overflow-hidden bg-slate-950 font-sans flex items-center justify-center ${
+        isCompactUi ? 'ui-scale-compact' : 'ui-scale-standard'
+      }`}
+    >
+      <div className={stageClass}>
       {/* 3D WebGL Ocean Canvas */}
       <OceanScene
         swimSpeed={swimSpeed}
@@ -3505,7 +3640,7 @@ export default function App() {
         onOpenStarterTutorial={() => setIsStarterTutorialOpen(true)}
         onOpenSaveManager={() => setIsSaveManagerOpen(true)}
         onOpenCraftingShop={() => setIsCraftingShopOpen(true)}
-        onOpenAudioStudio={() => setIsCustomSoundStudioOpen(true)}
+        onOpenAudioStudio={openCustomSoundStudio}
         onOpenJail={() => setIsJailOpen(true)}
         jailInmatesCount={roster.filter((c) => c.status?.inJail).length}
         whaleSpeechBubbles={whaleSpeechBubbles}
@@ -3569,6 +3704,11 @@ export default function App() {
           hasClaimable: dailyQuests.some((q) => q.completed && !q.claimed),
         }}
         onCycleTab={cycleTab}
+        screenOrientation={screenOrientation}
+        onChangeScreenOrientation={handleChangeScreenOrientation}
+        uiScale={uiScale}
+        onChangeUiScale={handleChangeUiScale}
+        isCompactViewport={isCompactUi}
       />
 
       {/* Modern Pokémon-style Battle & Capture Modal */}
@@ -3735,7 +3875,7 @@ export default function App() {
         onBailoutMan={handleBailoutMan}
         onSeekJailRehab={handleSeekJailRehab}
         onTriggerMockCourt={handleTriggerMockCourt}
-        onOpenAudioStudio={() => setIsCustomSoundStudioOpen(true)}
+        onOpenAudioStudio={openCustomSoundStudio}
       />
 
       <SpeciesCatalogModal
@@ -3746,8 +3886,12 @@ export default function App() {
       {/* Custom Audio & MP3 Sound Studio Modal */}
       <CustomSoundStudioModal
         isOpen={isCustomSoundStudioOpen}
-        onClose={() => setIsCustomSoundStudioOpen(false)}
+        onClose={() => {
+          setIsCustomSoundStudioOpen(false);
+          setCustomSoundInitialSlot(undefined);
+        }}
         showToast={showToast}
+        initialSlot={customSoundInitialSlot}
       />
 
       {/* Whale Cry Studio Modal */}
@@ -3824,7 +3968,7 @@ export default function App() {
 
       {/* Starter Interactive Onboarding Tutorial with Real Coin Rewards */}
       <StarterTutorialModal
-        isOpen={isStarterTutorialOpen}
+        isOpen={!showTitleScreen && isStarterTutorialOpen}
         onClose={() => {
           setIsStarterTutorialOpen(false);
           localStorage.setItem('whale_cove_seen_starter_tutorial_v1', 'true');
@@ -3878,6 +4022,11 @@ export default function App() {
         onWipeBlankSlate={handleWipeBlankSlate}
         showToast={showToast}
       />
+
+      {showTitleScreen && (
+        <TitleScreen onStart={() => setShowTitleScreen(false)} />
+      )}
+      </div>
     </div>
   );
 }

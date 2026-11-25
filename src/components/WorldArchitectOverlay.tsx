@@ -79,35 +79,35 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
   if (!isActive) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-6 z-40 flex flex-col items-center pointer-events-none px-4 select-none animate-in fade-in slide-in-from-bottom-4 duration-300">
+    <div className="fixed inset-x-0 bottom-2 sm:bottom-6 z-40 flex flex-col items-center pointer-events-none px-2 sm:px-4 select-none animate-in fade-in slide-in-from-bottom-4 duration-300">
       {/* Top Banner Guide with Reset & Recommended Placement Buttons */}
-      <div className="pointer-events-auto mb-3 bg-slate-950/90 backdrop-blur-md border border-cyan-500/50 rounded-2xl px-4 py-2 text-white shadow-2xl flex flex-wrap items-center justify-between gap-3 max-w-3xl w-full">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/40 text-base">
+      <div className="pointer-events-auto mb-2 sm:mb-3 bg-slate-950/90 backdrop-blur-md border border-cyan-500/50 rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 text-white shadow-2xl flex flex-wrap items-center justify-between gap-2 sm:gap-3 max-w-3xl w-full">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/40 text-sm sm:text-base shrink-0">
             🏗️
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-cyan-300">Seabed World Architect</span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-bold text-xs sm:text-sm text-cyan-300">Seabed World Architect</span>
               <span className="bg-cyan-950 text-cyan-400 border border-cyan-500/40 text-[10px] px-2 py-0.5 rounded-full font-semibold">
-                Snap-Placer ({placedCount} placed)
+                {placedCount} placed
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
+            <p className="hidden sm:block text-[11px] text-slate-400">
               Hover over seabed or floating shapes. Click to snap-place, right-click to bulldoze.
             </p>
           </div>
         </div>
 
         {/* Action Buttons in Banner */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {/* Recommended Placement Button */}
           <button
             onClick={() => {
               soundManager.playClick();
               setShowRecommendedModal(true);
             }}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-xl shadow-lg transition-all hover:scale-105 active:scale-95 cursor-pointer"
+            className="flex items-center gap-1 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-bold text-[11px] sm:text-xs px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-xl shadow-lg transition-all hover:scale-105 active:scale-95 cursor-pointer"
             title="Auto-arrange recommended layout with villas, kelp, reefs & gems"
           >
             <Sparkles size={13} className="text-slate-950" />
@@ -120,11 +120,12 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
               soundManager.playClick();
               setShowResetModal(true);
             }}
-            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-xs px-2.5 py-1.5 rounded-xl transition-all cursor-pointer"
+            className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-[11px] sm:text-xs px-2.5 py-1.5 min-h-[36px] rounded-xl transition-all cursor-pointer"
             title="Reset seabed or start completely over"
           >
             <RotateCcw size={13} />
-            <span>Reset / Start Over</span>
+            <span className="hidden sm:inline">Reset / Start Over</span>
+            <span className="sm:hidden">Reset</span>
           </button>
 
           {/* Done Button */}
@@ -133,7 +134,7 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
               soundManager.playClick();
               onClose();
             }}
-            className="flex items-center gap-1.5 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs px-3 py-1.5 rounded-xl transition-all shadow-lg cursor-pointer"
+            className="flex items-center gap-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] sm:text-xs px-3 py-1.5 min-h-[36px] rounded-xl transition-all shadow-lg cursor-pointer"
           >
             <Check size={14} />
             <span>Done</span>
@@ -142,7 +143,7 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
       </div>
 
       {/* Main Snap-Placement Palette Dock */}
-      <div className="pointer-events-auto bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-2 text-white shadow-2xl flex flex-wrap items-center justify-center gap-2 max-w-4xl">
+      <div className="pointer-events-auto bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-1.5 sm:p-2 text-white shadow-2xl flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-4xl w-full sm:w-auto">
         {/* Object Selector Pills (Scrollable & Bigger) */}
         <div className="flex items-center gap-1.5 overflow-x-auto max-w-full p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 scrollbar-thin scrollbar-thumb-cyan-500/30">
           {OBJECT_PALETTE.map((item) => {

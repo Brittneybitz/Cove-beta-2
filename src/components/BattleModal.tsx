@@ -106,7 +106,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
 
         <button
           onClick={() => setIsMinimized(!isMinimized)}
-          className="bg-slate-900/90 border border-slate-700 hover:border-sky-400 text-sky-300 p-2 rounded-2xl shadow-lg backdrop-blur-md transition"
+          className="bg-slate-900/90 border border-slate-700 hover:border-sky-400 text-sky-300 p-2.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl shadow-lg backdrop-blur-md transition cursor-pointer"
           title={isMinimized ? 'Expand Battle HUD' : 'Minimize Battle HUD'}
         >
           {isMinimized ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
@@ -246,17 +246,17 @@ export const BattleModal: React.FC<BattleModalProps> = ({
             {/* Action Buttons */}
             {status === 'player_turn' && (
               <div className="space-y-1.5">
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-4 gap-1.5">
                   <button
                     onClick={() => {
                       soundManager.playAttackSplash();
                       onAction('splash');
                     }}
                     disabled={isBusy}
-                    className="flex flex-col items-center justify-center py-1.5 px-0.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-[9px] rounded-lg shadow transition-all active:scale-95"
+                    className="flex flex-col items-center justify-center py-2.5 min-h-[46px] px-1 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-[10px] rounded-xl shadow transition-all active:scale-95 cursor-pointer"
                     title="Aqua Splash attack"
                   >
-                    <Waves size={12} className="mb-0.5" />
+                    <Waves size={14} className="mb-0.5" />
                     <span>Splash</span>
                   </button>
 
@@ -266,10 +266,10 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       onAction('crash');
                     }}
                     disabled={isBusy}
-                    className="flex flex-col items-center justify-center py-1.5 px-0.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-[9px] rounded-lg shadow transition-all active:scale-95"
+                    className="flex flex-col items-center justify-center py-2.5 min-h-[46px] px-1 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-[10px] rounded-xl shadow transition-all active:scale-95 cursor-pointer"
                     title="Fin Strike attack"
                   >
-                    <Sparkles size={12} className="mb-0.5" />
+                    <Sparkles size={14} className="mb-0.5" />
                     <span>Strike</span>
                   </button>
 
@@ -279,10 +279,10 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       onAction('guard');
                     }}
                     disabled={isBusy}
-                    className="flex flex-col items-center justify-center py-1.5 px-0.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-bold text-[9px] rounded-lg shadow transition-all active:scale-95"
+                    className="flex flex-col items-center justify-center py-2.5 min-h-[46px] px-1 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-bold text-[10px] rounded-xl shadow transition-all active:scale-95 cursor-pointer"
                     title="Barrier defense"
                   >
-                    <Shield size={12} className="mb-0.5" />
+                    <Shield size={14} className="mb-0.5" />
                     <span>Guard</span>
                   </button>
 
@@ -292,25 +292,25 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       onAction('flee');
                     }}
                     disabled={isBusy}
-                    className="flex flex-col items-center justify-center py-1.5 px-0.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 font-bold text-[9px] rounded-lg shadow transition-all active:scale-95"
+                    className="flex flex-col items-center justify-center py-2.5 min-h-[46px] px-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-300 font-bold text-[10px] rounded-xl shadow transition-all active:scale-95 cursor-pointer"
                     title="Escape duel"
                   >
-                    <ArrowRight size={12} className="mb-0.5" />
+                    <ArrowRight size={14} className="mb-0.5" />
                     <span>Flee</span>
                   </button>
                 </div>
 
                 {/* Catch Flutes */}
-                <div className="grid grid-cols-3 gap-1 pt-0.5">
+                <div className="grid grid-cols-3 gap-1.5 pt-0.5">
                   <button
                     onClick={() => {
                       soundManager.playFluteCatchChime();
                       onAction('catch', 'standard');
                     }}
                     disabled={standardFlutes <= 0 || isBusy}
-                    className="flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[9px] font-bold bg-teal-800/80 hover:bg-teal-700 border border-teal-600/50 disabled:opacity-40 text-teal-200 truncate cursor-pointer"
+                    className="flex items-center justify-center gap-1 py-2 min-h-[38px] px-1 rounded-xl text-[10px] font-bold bg-teal-800/80 hover:bg-teal-700 border border-teal-600/50 disabled:opacity-40 text-teal-200 truncate cursor-pointer"
                   >
-                    <Music size={10} className="shrink-0" />
+                    <Music size={11} className="shrink-0" />
                     <span className="truncate">Std ({standardFlutes}) 40%</span>
                   </button>
 
@@ -320,9 +320,9 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       onAction('catch', 'silver');
                     }}
                     disabled={silverFlutes <= 0 || isBusy}
-                    className="flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[9px] font-bold bg-slate-700 hover:bg-slate-600 border border-slate-500/50 disabled:opacity-40 text-slate-200 truncate cursor-pointer"
+                    className="flex items-center justify-center gap-1 py-2 min-h-[38px] px-1 rounded-xl text-[10px] font-bold bg-slate-700 hover:bg-slate-600 border border-slate-500/50 disabled:opacity-40 text-slate-200 truncate cursor-pointer"
                   >
-                    <Music size={10} className="shrink-0" />
+                    <Music size={11} className="shrink-0" />
                     <span className="truncate">Silv ({silverFlutes}) 50%</span>
                   </button>
 
@@ -332,9 +332,9 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                       onAction('catch', 'golden');
                     }}
                     disabled={goldenFlutes <= 0 || isBusy}
-                    className="flex items-center justify-center gap-1 py-1 px-1 rounded-lg text-[9px] font-black bg-amber-500 hover:bg-amber-400 border border-yellow-300 text-slate-950 shadow truncate cursor-pointer"
+                    className="flex items-center justify-center gap-1 py-2 min-h-[38px] px-1 rounded-xl text-[10px] font-black bg-amber-500 hover:bg-amber-400 border border-yellow-300 text-slate-950 shadow truncate cursor-pointer"
                   >
-                    <Music size={10} className="shrink-0" />
+                    <Music size={11} className="shrink-0" />
                     <span className="truncate">Gold ({goldenFlutes}) 80%</span>
                   </button>
                 </div>
@@ -430,7 +430,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
               <div className="pt-0.5">
                 <button
                   onClick={onClose}
-                  className="w-full bg-gradient-to-r from-sky-600 to-teal-500 hover:from-sky-500 hover:to-teal-400 text-white font-bold py-1.5 px-3 rounded-lg text-xs shadow transition active:scale-95"
+                  className="w-full min-h-[42px] bg-gradient-to-r from-sky-600 to-teal-500 hover:from-sky-500 hover:to-teal-400 text-white font-bold py-2.5 px-3 rounded-xl text-xs sm:text-sm shadow transition active:scale-95 cursor-pointer"
                 >
                   Return to Free Ocean 🌊
                 </button>

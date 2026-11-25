@@ -66,24 +66,24 @@ export const RosterModal: React.FC<RosterModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="relative w-full max-w-3xl bg-slate-900 border border-sky-500/40 rounded-3xl p-5 sm:p-6 text-white shadow-2xl max-h-[90vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="relative w-full max-w-3xl bg-slate-900 border border-sky-500/40 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 text-white shadow-2xl max-h-[94dvh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-700/80 pb-3 mb-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center border border-purple-500/40 text-xl">
+        <div className="flex items-center justify-between border-b border-slate-700/80 pb-2.5 mb-2.5 gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center border border-purple-500/40 text-lg sm:text-xl shrink-0">
               🐋
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-sky-300">Pod Sanctuary, Stats & Military Vitals</h2>
-              <p className="text-xs text-slate-400">
-                {roster.length} pod {roster.length === 1 ? 'creature' : 'creatures'} • Feed stat items & inspect military defense readiness
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-bold text-sky-300 truncate">Pod Sanctuary, Stats & Military Vitals</h2>
+              <p className="text-[10px] sm:text-xs text-slate-400 truncate">
+                {roster.length} pod {roster.length === 1 ? 'creature' : 'creatures'} • Feed stat items & inspect readiness
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
+            className="w-9 h-9 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X size={20} />
           </button>
@@ -469,10 +469,10 @@ export const RosterModal: React.FC<RosterModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="pt-3 border-t border-slate-800 flex justify-end">
+        <div className="pt-2.5 border-t border-slate-800 flex justify-end shrink-0">
           <button
             onClick={onClose}
-            className="text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2 rounded-xl transition-colors cursor-pointer"
+            className="text-xs sm:text-sm font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 px-5 py-2.5 min-h-[42px] rounded-xl transition-colors cursor-pointer"
           >
             Close Roster
           </button>

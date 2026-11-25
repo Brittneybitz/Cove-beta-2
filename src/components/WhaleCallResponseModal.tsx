@@ -96,7 +96,7 @@ export const WhaleCallResponseModal: React.FC<WhaleCallResponseModalProps> = ({
   const handleResetToDefault = async () => {
     soundManager.playClick();
     await organicAudioController.resetToDefaultSample();
-    showToast('Reset to default harmonic orca vocalization! 🎵');
+    showToast('Reset to baked orca cry (whale_cry_snippet.mp3)! 🎵');
   };
 
   return (
@@ -375,7 +375,7 @@ export const WhaleCallResponseModal: React.FC<WhaleCallResponseModalProps> = ({
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
                   <div>
                     <span className="text-xs font-bold text-white block">
-                      {organicFileName || 'whale_cry_snippet.mp3 (Default Harmonic Orca)'}
+                      {organicFileName || 'whale_cry_snippet.mp3 (Baked Orca Cry)'}
                     </span>
                     <span className="text-[10px] text-slate-400">
                       Highpass filter applied (600Hz cutoff to eliminate low hums)
@@ -384,7 +384,7 @@ export const WhaleCallResponseModal: React.FC<WhaleCallResponseModalProps> = ({
                   <button
                     onClick={handleResetToDefault}
                     className="text-[10px] font-semibold text-slate-400 hover:text-sky-300 bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-700 transition flex items-center gap-1"
-                    title="Restore default harmonic cry"
+                    title="Restore baked whale_cry_snippet.mp3 default"
                   >
                     <RotateCcw size={11} />
                     <span>Reset Default</span>

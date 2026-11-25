@@ -624,6 +624,7 @@ export function createFishMesh(customSkinTexture?: THREE.Texture | null): THREE.
     color: customSkinTexture ? 0xffffff : 0xfdba74,
     map: customSkinTexture || null,
     roughness: 0.3,
+    side: THREE.DoubleSide,
   });
   const tail = new THREE.Mesh(tailGeo, tailMat);
   tail.position.set(0, 0, -0.68);
@@ -637,6 +638,7 @@ export function createFishMesh(customSkinTexture?: THREE.Texture | null): THREE.
     color: customSkinTexture ? 0xffffff : 0xfb923c,
     map: customSkinTexture || null,
     roughness: 0.3,
+    side: THREE.DoubleSide,
   });
   const dorsalFin = new THREE.Mesh(dorsalGeo, finMat);
   dorsalFin.position.set(0, 0.32, -0.05);
@@ -651,6 +653,7 @@ export function createFishMesh(customSkinTexture?: THREE.Texture | null): THREE.
   rightEye.position.set(-0.14, 0.08, 0.36);
   group.add(rightEye);
 
+  group.scale.setScalar(1.45);
   group.userData = { isFish: true, targetType: 'fish' };
   group.traverse((c) => {
     c.userData = { isFish: true };

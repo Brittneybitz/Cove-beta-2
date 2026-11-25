@@ -50,6 +50,7 @@ export const CustomSoundStudioModal: React.FC<CustomSoundStudioModalProps> = ({
   const [activeCategory, setActiveCategory] = useState<'all' | 'music' | 'sfx'>('all');
   const [dragOverSlot, setDragOverSlot] = useState<CustomSoundSlot | null>(null);
   const fileInputRefs = useRef<Partial<Record<CustomSoundSlot, HTMLInputElement | null>>>({});
+  const slotCardRefs = useRef<Partial<Record<CustomSoundSlot, HTMLDivElement | null>>>({});
 
   // Load custom sounds from IndexedDB/localStorage on modal open
   useEffect(() => {
@@ -60,6 +61,13 @@ export const CustomSoundStudioModal: React.FC<CustomSoundStudioModalProps> = ({
         setActivePreviewSlot(null);
       }
       return;
+    }
+
+    if (initialSlot) {
+      setActiveCategory('all');
+      setTimeout(() => {
+        slotCardRefs.current[initialSlot]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
     }
 
     let isMounted = true;
@@ -82,7 +90,7 @@ export const CustomSoundStudioModal: React.FC<CustomSoundStudioModalProps> = ({
         stopCustomSound(activePreviewSlot);
       }
     };
-  }, [isOpen]);
+  }, [isOpen, initialSlot]);
 
   if (!isOpen) return null;
 
@@ -256,42 +264,42 @@ export const CustomSoundStudioModal: React.FC<CustomSoundStudioModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-md animate-in fade-in select-none">
-      <div className="relative w-full max-w-4xl bg-slate-950 border-2 border-purple-500/60 rounded-3xl p-5 sm:p-6 text-white shadow-2xl flex flex-col max-h-[92vh] h-[88vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-black/85 backdrop-blur-md animate-in fade-in select-none">
+      <div className="relative w-full max-w-4xl bg-slate-950 border-2 border-purple-500/60 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 text-white shadow-2xl flex flex-col max-h-[94dvh] h-[92dvh] sm:h-[88vh] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3.5 mb-3 shrink-0 flex-wrap gap-2">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-purple-600/30 to-pink-600/30 border border-purple-400/40 flex items-center justify-center text-2xl shadow-inner">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-2.5 shrink-0 flex-wrap gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-purple-600/30 to-pink-600/30 border border-purple-400/40 flex items-center justify-center text-xl sm:text-2xl shadow-inner shrink-0">
               🎵
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black text-purple-200 tracking-wide uppercase">
-                  Custom Audio & MP3 Sound Studio
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm sm:text-lg font-black text-purple-200 tracking-wide uppercase">
+                  Custom Audio & MP3 Studio
                 </h2>
-                <span className="text-[10px] bg-purple-950/80 text-purple-300 border border-purple-500/40 px-2.5 py-0.5 rounded-full font-mono font-bold">
-                  {Object.keys(soundsMap).length} Custom Track{Object.keys(soundsMap).length === 1 ? '' : 's'} Active
+                <span className="text-[10px] bg-purple-950/80 text-purple-300 border border-purple-500/40 px-2 py-0.5 rounded-full font-mono font-bold">
+                  {Object.keys(soundsMap).length} Active
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
-                Upload your own MP3 tracks for Ocean Background Music, Rave Candy disco, Whale Jail sirens & court gavels!
+              <p className="text-[10px] sm:text-[11px] text-slate-400">
+                Upload MP3 tracks for BGM, Rave Candy, Jail Siren & Court Gavel — synced into the app bundle!
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {activePreviewSlot && (
               <button
                 onClick={handleStopAllPreviews}
-                className="h-8 px-3 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-rose-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow"
+                className="h-9 px-3 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-rose-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow"
               >
                 <Square size={12} className="fill-current" />
-                <span>Stop Audio</span>
+                <span>Stop</span>
               </button>
             )}
             <button
               onClick={onClose}
-              className="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer"
             >
               <X size={20} />
             </button>
@@ -344,9 +352,9 @@ export const CustomSoundStudioModal: React.FC<CustomSoundStudioModalProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] text-slate-400">
-            <Sparkles size={13} className="text-amber-400" />
-            <span>Accepts .mp3, .wav, .ogg, .m4a • Saved locally in browser</span>
+          <div className="flex items-center gap-2 text-[10px] sm:text-[11px] text-slate-400">
+            <Sparkles size={13} className="text-amber-400 shrink-0" />
+            <span>Accepts .mp3, .wav, .ogg, .m4a • Saved & synced in app bundle</span>
           </div>
         </div>
 
@@ -364,9 +372,14 @@ export const CustomSoundStudioModal: React.FC<CustomSoundStudioModalProps> = ({
               const isPlayingThis = activePreviewSlot === meta.slot;
               const isDragTarget = dragOverSlot === meta.slot;
 
+              const isHighlighted = initialSlot === meta.slot;
+
               return (
                 <div
                   key={meta.slot}
+                  ref={(el) => {
+                    slotCardRefs.current[meta.slot] = el;
+                  }}
                   onDragOver={(e) => {
                     e.preventDefault();
                     setDragOverSlot(meta.slot);
@@ -382,6 +395,8 @@ export const CustomSoundStudioModal: React.FC<CustomSoundStudioModalProps> = ({
                   className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
                     isDragTarget
                       ? 'bg-purple-950/70 border-purple-400 ring-2 ring-purple-400 shadow-xl'
+                      : isHighlighted
+                      ? 'bg-purple-950/40 border-amber-400 ring-2 ring-amber-400/60 shadow-lg'
                       : isCustom
                       ? 'bg-slate-900/90 border-purple-500/50 shadow-md hover:border-purple-400/70'
                       : 'bg-slate-950/70 border-slate-800/90 hover:border-slate-700'
@@ -498,7 +513,9 @@ export const CustomSoundStudioModal: React.FC<CustomSoundStudioModalProps> = ({
                     {/* Hidden Native File Input */}
                     <input
                       type="file"
-                      ref={(el) => (fileInputRefs.current[meta.slot] = el)}
+                      ref={(el) => {
+                        fileInputRefs.current[meta.slot] = el;
+                      }}
                       accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.webm"
                       className="hidden"
                       onChange={(e) => {
@@ -544,7 +561,7 @@ export const CustomSoundStudioModal: React.FC<CustomSoundStudioModalProps> = ({
 
           <button
             onClick={onClose}
-            className="font-bold bg-purple-600 hover:bg-purple-500 text-white px-5 py-2 rounded-xl transition cursor-pointer shadow-md"
+            className="font-bold bg-purple-600 hover:bg-purple-500 text-white px-5 py-2.5 min-h-[42px] rounded-xl transition cursor-pointer shadow-md"
           >
             Done
           </button>

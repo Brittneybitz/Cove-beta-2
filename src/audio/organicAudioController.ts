@@ -1,5 +1,6 @@
 // Whale Game Organic Audio Controller & AI State Machine
 // Based on the prototype architecture: WhaleAudioManager, WhistleDetector, and WhaleAI
+import { resolvePublicAssetUrl } from '../services/projectAssetsClient';
 
 export type ControllerEmotion = 'idle' | 'battle' | 'respond';
 export type LogType = 'info' | 'system' | 'audio' | 'ai' | 'warn' | 'mic';
@@ -19,6 +20,7 @@ export class WhaleAudioManager {
   private ctx: AudioContext;
   public buffer: AudioBuffer | null = null;
   public fileName: string | null = null;
+  public muted = false;
   private onLog: (msg: string, type: LogType) => void;
 
   constructor(ctx: AudioContext, onLog: (msg: string, type: LogType) => void) {
@@ -45,6 +47,7 @@ export class WhaleAudioManager {
   }
 
   public playCry(emotion: ControllerEmotion): number {
+    if (this.muted) return 0;
     if (!this.buffer) {
       this.onLog('Cannot play cry: No organic audio loaded yet.', 'warn');
       return 0;
@@ -327,13 +330,22 @@ class OrganicAudioControllerService {
 
   private isEnabled = false;
   private isMicRunning = false;
+  private isMuted = false;
+  private bakedSamplePromise: Promise<boolean> | null = null;
   private logs: ControllerLogEntry[] = [];
   private logSubscribers: ((logs: ControllerLogEntry[]) => void)[] = [];
   private stateSubscribers: (() => void)[] = [];
 
   constructor() {
     this.loadSettings();
-    this.log('[SYSTEM] Whale Audio Controller ready. Awaiting initialization.', 'info');
+    this.log('[SYSTEM] Whale Audio Controller ready (baked whale_cry_snippet.mp3).', 'info');
+  }
+
+  public setMuted(muted: boolean) {
+    this.isMuted = muted;
+    if (this.audioManager) {
+      this.audioManager.muted = muted;
+    }
   }
 
   public getIsEnabled(): boolean {
@@ -408,7 +420,12 @@ class OrganicAudioControllerService {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).delete('primary_organic_cry');
     } catch {}
-    await this.generateSyntheticOrganicBuffer();
+    if (this.audioManager) {
+      this.audioManager.buffer = null;
+      this.audioManager.fileName = null;
+    }
+    this.bakedSamplePromise = null;
+    await this.loadBakedDefaultSample();
   }
 
   private notifyState() {
@@ -434,6 +451,7 @@ class OrganicAudioControllerService {
       this.log('Initializing AudioContext...', 'system');
 
       this.audioManager = new WhaleAudioManager(this.ctx, (msg, t) => this.log(msg, t));
+      this.audioManager.muted = this.isMuted;
       this.whaleAI = new WhaleAI(
         this.audioManager,
         (msg, t) => this.log(msg, t),
@@ -450,6 +468,7 @@ class OrganicAudioControllerService {
       );
 
       this.whaleAI.whistleDetector = this.whistleDetector;
+      this.restoreSavedAudio().catch(() => {});
     }
 
     if (this.ctx.state === 'suspended') {
@@ -591,13 +610,41 @@ class OrganicAudioControllerService {
       // ignore
     }
 
-    // If no custom audio was uploaded yet, synthesize an organic multi-harmonic whale audio buffer!
+    // If no custom audio was uploaded, load the baked-in whale cry MP3
     if (!this.audioManager?.buffer) {
-      await this.generateSyntheticOrganicBuffer();
-      return true;
+      return await this.loadBakedDefaultSample();
     }
 
     return false;
+  }
+
+  public async loadBakedDefaultSample(): Promise<boolean> {
+    if (this.bakedSamplePromise) {
+      return this.bakedSamplePromise;
+    }
+
+    this.bakedSamplePromise = (async () => {
+      this.ensureContext();
+      try {
+        const url = resolvePublicAssetUrl('assets/audio/whale_cry_snippet.mp3');
+        const response = await fetch(url);
+        if (response.ok) {
+          const arrayBuffer = await response.arrayBuffer();
+          const ok = await this.audioManager?.loadAudio(arrayBuffer, 'whale_cry_snippet.mp3 (Baked Orca Cry)');
+          if (ok) {
+            this.notifyState();
+            return true;
+          }
+        }
+      } catch (err) {
+        this.log(`Could not load baked whale_cry_snippet.mp3 (${String(err)}), using harmonic fallback.`, 'warn');
+      }
+
+      await this.generateSyntheticOrganicBuffer();
+      return true;
+    })();
+
+    return this.bakedSamplePromise;
   }
 
   // Generates a rich, harmonic 4-second organic whale vocalization as initial default

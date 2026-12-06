@@ -1,5 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { CameraViewMode, Inventory, TimeOfDay, ControlScheme } from '../types/game';
+import {
+  CameraViewMode,
+  Inventory,
+  TimeOfDay,
+  ControlScheme,
+  ViewportRenderMode,
+  GraphicsQualityPreset,
+  ViewportStats,
+} from '../types/game';
 import { soundManager } from '../audio/soundManager';
 import {
   Volume2,
@@ -32,6 +40,8 @@ import {
   Upload,
   Gamepad2,
   Smartphone,
+  Sliders,
+  Layers,
 } from 'lucide-react';
 import { organicAudioController, ControllerLogEntry } from '../audio/organicAudioController';
 import {
@@ -138,6 +148,28 @@ interface HudOverlayProps {
   uiScale?: 'auto' | 'compact' | 'standard';
   onChangeUiScale?: (mode: 'auto' | 'compact' | 'standard') => void;
   isCompactViewport?: boolean;
+  // Unreal Engine 5 Viewport Shading, Quality & Stat FPS
+  viewportRenderMode?: ViewportRenderMode;
+  onChangeViewportRenderMode?: (mode: ViewportRenderMode) => void;
+  graphicsQuality?: GraphicsQualityPreset;
+  onChangeGraphicsQuality?: (preset: GraphicsQualityPreset) => void;
+  viewportStats?: ViewportStats | null;
+  showViewportStats?: boolean;
+  onToggleViewportStats?: () => void;
+  // Third-Person Seafloor Explore Mode
+  isExploreWalkMode?: boolean;
+  onToggleExploreWalkMode?: () => void;
+  isWalkiesMode?: boolean;
+  onToggleWalkiesMode?: () => void;
+  isShhhMode?: boolean;
+  onToggleShhhMode?: () => void;
+  isExplorerSprinting?: boolean;
+  onToggleExplorerSprint?: () => void;
+  isExplorerSwimming?: boolean;
+  onToggleExplorerSwimming?: () => void;
+  onExplorerJump?: () => void;
+  nearbyInteractTarget?: { kind: string; label: string } | null;
+  onExplorerInteract?: () => void;
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
@@ -211,8 +243,29 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   uiScale = 'auto',
   onChangeUiScale,
   isCompactViewport = false,
+  viewportRenderMode = 'lit',
+  onChangeViewportRenderMode,
+  graphicsQuality = 'cinematic',
+  onChangeGraphicsQuality,
+  viewportStats = null,
+  showViewportStats = false,
+  onToggleViewportStats,
+  isExploreWalkMode = false,
+  onToggleExploreWalkMode,
+  isWalkiesMode = false,
+  onToggleWalkiesMode,
+  isShhhMode = false,
+  onToggleShhhMode,
+  isExplorerSprinting = false,
+  onToggleExplorerSprint,
+  isExplorerSwimming = false,
+  onToggleExplorerSwimming,
+  onExplorerJump,
+  nearbyInteractTarget = null,
+  onExplorerInteract,
 }) => {
   const [uiMinimized, setUiMinimized] = useState(false);
+  const [isOutlinerOpen, setIsOutlinerOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? !!document.fullscreenElement : false
   );
@@ -401,17 +454,17 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   // If UI is minimized, only display restore button
   if (uiMinimized) {
     return (
-      <div className="pointer-events-none absolute inset-0 overflow-hidden font-sans select-none z-30">
-        <div className="pointer-events-auto absolute top-4 right-4 flex items-center gap-2">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden select-none z-30">
+        <div className="pointer-events-auto absolute top-3 right-3 flex items-center gap-2">
           <button
             onClick={() => {
               soundManager.playClick();
               setUiMinimized(false);
             }}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold bg-slate-900/90 border border-sky-400 text-sky-200 shadow-2xl backdrop-blur-md hover:bg-slate-800 transition transform hover:scale-105 active:scale-95"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-ue-display font-bold uppercase tracking-wide bg-[#15181e]/95 border border-[#0e86ff]/70 text-slate-100 shadow-2xl hover:bg-[#1c2028] transition cursor-pointer"
           >
-            <Eye size={16} />
-            <span>Restore UI HUD</span>
+            <Eye size={15} className="text-[#0e86ff]" />
+            <span>Restore HUD</span>
           </button>
         </div>
       </div>
@@ -419,18 +472,41 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   }
 
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden font-sans select-none z-10">
+    <div className="pointer-events-none absolute inset-0 overflow-hidden select-none z-10">
       {/* Top Banner / Shark Raid Alert */}
       {isSharkRaidActive && (
-        <div className="pointer-events-auto absolute top-11 sm:top-12 left-1/2 -translate-x-1/2 bg-red-600/90 border-2 border-red-400 text-white px-3 sm:px-5 py-1.5 sm:py-2 rounded-full font-bold text-[10px] sm:text-xs uppercase tracking-wider animate-pulse flex items-center gap-1.5 sm:gap-2 shadow-2xl shadow-red-900 max-w-[94vw] truncate z-30">
-          <Flame size={14} className="shrink-0" />
-          <span className="truncate">⚠️ SHARK RAID! Defend the Pod!</span>
+        <div className="pointer-events-auto absolute top-12 sm:top-13 left-1/2 -translate-x-1/2 bg-rose-950/95 border border-rose-500 text-rose-100 px-3 sm:px-5 py-1.5 rounded-lg font-ue-display font-bold text-[10px] sm:text-xs uppercase tracking-wider flex items-center gap-2 shadow-2xl max-w-[94vw] truncate z-30">
+          <Flame size={14} className="shrink-0 text-rose-400" />
+          <span className="truncate">SHARK RAID ACTIVE · Defend the Pod</span>
         </div>
       )}
 
-      {/* Top Single-Tier Categorized Navigation Bar (Responsive & Non-Overlapping) */}
+      {/* Top-Left UE5 Stat FPS Telemetry Readout */}
+      {showViewportStats && viewportStats && !isCompactViewport && (
+        <div className="pointer-events-none hidden lg:flex flex-col gap-0.5 absolute top-2.5 left-3 bg-[#0d1016]/90 border border-[#2a313d] rounded-lg px-2.5 py-1.5 font-ue-mono text-[10px] text-slate-300 shadow-xl z-20">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[#0e86ff] font-bold">STAT FPS</span>
+            <span className={viewportStats.fps >= 45 ? 'text-emerald-400 font-bold' : viewportStats.fps >= 25 ? 'text-amber-400 font-bold' : 'text-rose-400 font-bold'}>
+              {viewportStats.fps} FPS ({viewportStats.frameMs.toFixed(1)} ms)
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3 text-slate-400">
+            <span>DRAWS {viewportStats.drawCalls}</span>
+            <span>TRIS {(viewportStats.triangles / 1000).toFixed(1)}k</span>
+            <span>ACTORS {viewportStats.actorCount}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3 text-[9px] text-slate-500">
+            <span>
+              CAM ({viewportStats.cameraPos.x}, {viewportStats.cameraPos.y}, {viewportStats.cameraPos.z})
+            </span>
+            <span className="text-slate-400">{viewportStats.isSoftwareGl ? 'SW-GL' : 'GPU'}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Top UE5 Docked Viewport Toolbar */}
       <div className="pointer-events-auto absolute top-1.5 sm:top-2.5 inset-x-1.5 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 flex flex-col items-center gap-1 z-20">
-        <div className="max-w-full overflow-x-auto no-scrollbar flex items-center gap-1 bg-slate-950/88 border border-slate-700/60 px-1.5 sm:px-2 py-0.5 rounded-full shadow-xl backdrop-blur-xl">
+        <div className="max-w-full overflow-x-auto no-scrollbar flex items-center gap-1 bg-[#12151b]/95 border border-[#2a313d] px-1.5 sm:px-2 py-1 rounded-lg shadow-2xl">
           {/* Quick HUD Tab Cycle Prev [LB] */}
           {onCycleTab && (
             <button
@@ -438,14 +514,136 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 soundManager.playBubble();
                 onCycleTab(-1);
               }}
-              className="hidden sm:inline-flex items-center h-6.5 px-1.5 rounded-full text-[10px] font-mono font-bold bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
+              className="hidden sm:inline-flex items-center h-6.5 px-1.5 rounded-md text-[10px] font-ue-mono font-bold bg-[#1c2028] border border-[#2a313d] hover:border-slate-500 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
               title="Previous Tab [Xbox LB]"
             >
               ◀ LB
             </button>
           )}
 
-          {/* Master Tutorial & Field Guide Button */}
+          {/* UE5 Viewport Render Mode Segmented Control */}
+          {onChangeViewportRenderMode && (
+            <div className="hidden md:flex items-center bg-[#0d1016] border border-[#2a313d] rounded-md p-0.5 shrink-0" title="Viewport Shading Mode">
+              {([
+                { id: 'lit', label: 'Lit' },
+                { id: 'unlit', label: 'Unlit' },
+                { id: 'wireframe', label: 'Wire' },
+              ] as const).map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => {
+                    soundManager.playClick();
+                    onChangeViewportRenderMode(m.id);
+                  }}
+                  className={`h-5.5 px-2 rounded text-[10px] font-ue-mono font-semibold transition cursor-pointer ${
+                    viewportRenderMode === m.id
+                      ? 'bg-[#0e86ff] text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Stat FPS Toggle */}
+          {onToggleViewportStats && (
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                onToggleViewportStats();
+              }}
+              className={`hidden lg:inline-flex items-center h-6.5 px-2 rounded-md text-[10px] font-ue-mono font-semibold border transition cursor-pointer shrink-0 ${
+                showViewportStats
+                  ? 'bg-[#0e86ff]/20 border-[#0e86ff]/60 text-[#60b5ff]'
+                  : 'bg-[#1c2028] border-[#2a313d] text-slate-400 hover:text-white'
+              }`}
+              title="Toggle Stat FPS Viewport Telemetry"
+            >
+              FPS
+            </button>
+          )}
+
+          {/* Third-Person Seafloor Explore Mode Toggle & Swim Toggle */}
+          {onToggleExploreWalkMode && (
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                setActiveNavGroup(null);
+                onToggleExploreWalkMode();
+              }}
+              className={`inline-flex items-center gap-1 h-6.5 px-2 rounded-md text-[11px] font-semibold border transition cursor-pointer shrink-0 ${
+                isExploreWalkMode
+                  ? 'bg-[#0e86ff] border-[#4da6ff] text-white shadow-md'
+                  : 'bg-[#1c2028] border-[#2a313d] text-sky-300 hover:border-[#0e86ff]/60 hover:text-white'
+              }`}
+              title="Toggle Third-Person Seafloor Explore Mode [V]"
+            >
+              <span>{isExploreWalkMode ? (isExplorerSwimming ? '🏊' : '🚶') : '🧭'}</span>
+              <span>{isExploreWalkMode ? (isExplorerSwimming ? '3P Swim' : 'Walk Mode') : 'Explore'}</span>
+            </button>
+          )}
+
+          {isExploreWalkMode && onToggleExplorerSwimming && (
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                setActiveNavGroup(null);
+                onToggleExplorerSwimming();
+              }}
+              className={`inline-flex items-center gap-1 h-6.5 px-2 rounded-md text-[11px] font-semibold border transition cursor-pointer shrink-0 ${
+                isExplorerSwimming
+                  ? 'bg-cyan-500 border-cyan-300 text-slate-950 shadow-md'
+                  : 'bg-[#1c2028] border-[#2a313d] text-cyan-300 hover:border-cyan-400/60 hover:text-white'
+              }`}
+              title="Toggle 3rd-Person Swimming ON/OFF (Double-Jump to Swim · W for Walk Mode)"
+            >
+              <span>🏊</span>
+              <span>{isExplorerSwimming ? 'Swim ON' : 'Swim OFF'}</span>
+            </button>
+          )}
+
+          {/* Walkies Mode Toggle (whale follows at a distance from behind when ON; OFF by default) */}
+          {onToggleWalkiesMode && (
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                setActiveNavGroup(null);
+                onToggleWalkiesMode();
+              }}
+              className={`inline-flex items-center gap-1 h-6.5 px-2 rounded-md text-[11px] font-semibold border transition cursor-pointer shrink-0 ${
+                isWalkiesMode
+                  ? 'bg-emerald-500 border-emerald-300 text-slate-950 shadow-md'
+                  : 'bg-[#1c2028] border-[#2a313d] text-emerald-300 hover:border-emerald-400/60 hover:text-white'
+              }`}
+              title="Walkies Mode [F]: Have Oreo follow at a distance from behind (OFF by default)"
+            >
+              <span>🐾</span>
+              <span>{isWalkiesMode ? 'Walkies ON' : 'Walkies'}</span>
+            </button>
+          )}
+
+          {/* Shhh Button (Mute animals from talking to each other & hide speech bubbles) */}
+          {onToggleShhhMode && (
+            <button
+              onClick={() => {
+                setActiveNavGroup(null);
+                onToggleShhhMode();
+              }}
+              className={`inline-flex items-center gap-1 h-6.5 px-2 rounded-md text-[11px] font-semibold border transition cursor-pointer shrink-0 ${
+                isShhhMode
+                  ? 'bg-indigo-500 border-indigo-300 text-white shadow-md'
+                  : 'bg-[#1c2028] border-[#2a313d] text-indigo-300 hover:border-indigo-400/60 hover:text-white'
+              }`}
+              title="Shhh Button: Mute animals from talking to each other and hide speech bubbles"
+            >
+              <span>🤫</span>
+              <span>{isShhhMode ? 'Shhh ON' : 'Shhh'}</span>
+            </button>
+          )}
+
+          {/* Master Tutorial & Field Guide */}
           {onOpenStarterTutorial && (
             <button
               onClick={() => {
@@ -453,26 +651,26 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 setActiveNavGroup(null);
                 onOpenStarterTutorial();
               }}
-              className="h-6.5 px-2 rounded-full text-[11px] font-bold bg-gradient-to-r from-amber-500/20 to-yellow-500/10 text-amber-300 border border-amber-400/40 hover:from-amber-500/30 hover:to-yellow-500/20 shadow-xs flex items-center gap-1 transition cursor-pointer"
+              className="h-6.5 px-2 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 flex items-center gap-1 transition cursor-pointer shrink-0"
               title="Starter Tutorial & Guide (Earn +300 Coins)"
             >
               <span>📘</span>
               <span>Tutorial</span>
-              <span className="text-[9px] font-mono text-amber-300 bg-amber-950/80 px-1 rounded-full">+300🪙</span>
+              <span className="text-[9px] font-ue-mono text-amber-200 bg-amber-950/90 px-1 rounded">+300</span>
             </button>
           )}
 
-          {/* Daily Quests Highlight Pill */}
+          {/* Daily Quests */}
           <button
             onClick={() => {
               soundManager.playBubble();
               setActiveNavGroup(null);
               onOpenQuests?.();
             }}
-            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+            className={`h-6.5 px-2 rounded-md text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 shrink-0 ${
               questsBadge?.hasClaimable
-                ? 'bg-amber-500/25 text-amber-200 border-amber-400 shadow-sm animate-pulse font-bold'
-                : 'bg-slate-900/80 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white'
+                ? 'bg-amber-500/20 text-amber-200 border-amber-400 font-bold'
+                : 'bg-[#1c2028] text-slate-300 border-[#2a313d] hover:border-slate-500 hover:text-white'
             }`}
             title="Daily Pod Quests & Coin Rewards"
           >
@@ -480,10 +678,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <span>Quests</span>
             {questsBadge && (
               <span
-                className={`text-[9px] font-mono px-1 rounded-full ${
+                className={`text-[9px] font-ue-mono px-1 rounded ${
                   questsBadge.hasClaimable
-                    ? 'bg-amber-400 text-slate-950 font-black'
-                    : 'bg-slate-950 text-slate-400'
+                    ? 'bg-amber-400 text-slate-950 font-bold'
+                    : 'bg-[#0d1016] text-slate-400'
                 }`}
               >
                 {questsBadge.completed}/{questsBadge.total}
@@ -491,7 +689,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             )}
           </button>
 
-          {/* Tycoon Careers Pill */}
+          {/* Tycoon Careers */}
           {onOpenTycoon && (
             <button
               onClick={() => {
@@ -499,7 +697,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 setActiveNavGroup(null);
                 onOpenTycoon();
               }}
-              className="h-6.5 px-2 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition cursor-pointer flex items-center gap-1 shadow-xs"
+              className="h-6.5 px-2 rounded-md text-[11px] font-semibold bg-[#1c2028] text-emerald-300 border border-[#2a313d] hover:border-emerald-500/60 hover:bg-emerald-950/40 transition cursor-pointer flex items-center gap-1 shrink-0"
               title="Tycoon Job Assignments & Resource Production"
             >
               <span>💼</span>
@@ -507,7 +705,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </button>
           )}
 
-          {/* Quick Save & Load Manager Pill */}
+          {/* Save & Load */}
           {onOpenSaveManager && (
             <button
               onClick={() => {
@@ -515,7 +713,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 setActiveNavGroup(null);
                 onOpenSaveManager();
               }}
-              className="h-6.5 px-2 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition cursor-pointer flex items-center gap-1 shadow-xs"
+              className="h-6.5 px-2 rounded-md text-[11px] font-semibold bg-[#1c2028] text-[#60b5ff] border border-[#2a313d] hover:border-[#0e86ff]/60 hover:bg-[#0e86ff]/15 transition cursor-pointer flex items-center gap-1 shrink-0"
               title="Save Files, Load States & Blank Slate Map"
             >
               <span>💾</span>
@@ -523,7 +721,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </button>
           )}
 
-          {/* Seabed Crafting & Shop Pill */}
+          {/* Craft & Shop */}
           {onOpenCraftingShop && (
             <button
               onClick={() => {
@@ -531,7 +729,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 setActiveNavGroup(null);
                 onOpenCraftingShop();
               }}
-              className="h-6.5 px-2 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition cursor-pointer flex items-center gap-1 shadow-xs"
+              className="h-6.5 px-2 rounded-md text-[11px] font-semibold bg-[#1c2028] text-amber-300 border border-[#2a313d] hover:border-amber-500/60 hover:bg-amber-950/40 transition cursor-pointer flex items-center gap-1 shrink-0"
               title="Open Seabed Crafting, Ocean Shop, Trade & Stat Enhancers"
             >
               <span>🛍️</span>
@@ -539,15 +737,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </button>
           )}
 
-          <div className="w-px h-3.5 bg-slate-800 mx-0.5" />
+          <div className="w-px h-4 bg-[#2a313d] mx-0.5 shrink-0" />
 
           {/* Category Dropdown Toggles */}
           <button
             onClick={() => toggleNavGroup('society')}
-            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+            className={`h-6.5 px-2 rounded-md text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 shrink-0 ${
               activeNavGroup === 'society'
-                ? 'bg-sky-500/25 text-sky-200 border-sky-400/60 shadow-xs'
-                : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-900/60'
+                ? 'bg-[#0e86ff]/20 text-white border-[#0e86ff]/70'
+                : 'border-transparent text-slate-300 hover:text-white hover:bg-[#1c2028]'
             }`}
             title="Society & Pod Life"
           >
@@ -557,10 +755,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
           <button
             onClick={() => toggleNavGroup('world')}
-            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+            className={`h-6.5 px-2 rounded-md text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 shrink-0 ${
               activeNavGroup === 'world'
-                ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/60 shadow-xs'
-                : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-900/60'
+                ? 'bg-[#0e86ff]/20 text-white border-[#0e86ff]/70'
+                : 'border-transparent text-slate-300 hover:text-white hover:bg-[#1c2028]'
             }`}
             title="World & Seabed Builder"
           >
@@ -570,10 +768,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
           <button
             onClick={() => toggleNavGroup('voice')}
-            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+            className={`h-6.5 px-2 rounded-md text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 shrink-0 ${
               activeNavGroup === 'voice'
-                ? 'bg-purple-500/25 text-purple-200 border-purple-400/60 shadow-xs'
-                : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-900/60'
+                ? 'bg-[#0e86ff]/20 text-white border-[#0e86ff]/70'
+                : 'border-transparent text-slate-300 hover:text-white hover:bg-[#1c2028]'
             }`}
             title="Whistle Mic & Marine Audio"
           >
@@ -583,10 +781,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
           <button
             onClick={() => toggleNavGroup('cove')}
-            className={`h-6.5 px-2 rounded-full text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 ${
+            className={`h-6.5 px-2 rounded-md text-[11px] font-semibold transition cursor-pointer border flex items-center gap-1 shrink-0 ${
               activeNavGroup === 'cove'
-                ? 'bg-amber-500/25 text-amber-200 border-amber-400/60 shadow-xs'
-                : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-900/60'
+                ? 'bg-[#0e86ff]/20 text-white border-[#0e86ff]/70'
+                : 'border-transparent text-slate-300 hover:text-white hover:bg-[#1c2028]'
             }`}
             title="Cove Atmosphere & Activities"
           >
@@ -594,7 +792,25 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <span className="text-[8px] opacity-70">{activeNavGroup === 'cove' ? '▲' : '▼'}</span>
           </button>
 
-          <div className="w-px h-3.5 bg-slate-800 mx-0.5" />
+          <div className="w-px h-4 bg-[#2a313d] mx-0.5 shrink-0" />
+
+          {/* Outliner & Scene Details Toggle */}
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              setActiveNavGroup(null);
+              setIsOutlinerOpen((prev) => !prev);
+            }}
+            className={`hidden sm:inline-flex min-w-[28px] h-7 px-2 rounded-md items-center gap-1 text-[11px] font-semibold transition cursor-pointer shrink-0 border ${
+              isOutlinerOpen
+                ? 'bg-[#0e86ff] text-white border-[#38a3ff]'
+                : 'bg-[#1c2028] text-slate-300 border-[#2a313d] hover:text-white'
+            }`}
+            title="Toggle Scene Details & Quick Outliner"
+          >
+            <Layers size={13} />
+            <span className="hidden xl:inline">Details</span>
+          </button>
 
           {/* Quick Settings */}
           <button
@@ -603,10 +819,12 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               setActiveNavGroup(null);
               toggleSettings();
             }}
-            className={`min-w-[28px] h-7 px-1.5 rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${
-              isSettingsOpen ? 'bg-sky-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-900'
+            className={`min-w-[28px] h-7 px-1.5 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 border ${
+              isSettingsOpen
+                ? 'bg-[#0e86ff] text-white border-[#38a3ff]'
+                : 'border-transparent text-slate-300 hover:text-white hover:bg-[#1c2028]'
             }`}
-            title="Game, Controls & Orientation Settings"
+            title="Engine, Controls & Orientation Settings"
           >
             <Settings size={14} />
           </button>
@@ -618,7 +836,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               setActiveNavGroup(null);
               setUiMinimized(true);
             }}
-            className="min-w-[28px] h-7 px-1.5 rounded-full flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-900 transition cursor-pointer shrink-0"
+            className="min-w-[28px] h-7 px-1.5 rounded-md flex items-center justify-center text-slate-300 hover:text-white hover:bg-[#1c2028] transition cursor-pointer shrink-0"
             title="Hide UI (Zen 3D View)"
           >
             <EyeOff size={14} />
@@ -631,7 +849,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 soundManager.playBubble();
                 onCycleTab(1);
               }}
-              className="hidden sm:inline-flex items-center h-6.5 px-1.5 rounded-full text-[10px] font-mono font-bold bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
+              className="hidden sm:inline-flex items-center h-6.5 px-1.5 rounded-md text-[10px] font-ue-mono font-bold bg-[#1c2028] border border-[#2a313d] hover:border-slate-500 text-slate-400 hover:text-white transition cursor-pointer shrink-0"
               title="Next Tab [Xbox RB]"
             >
               RB ▶
@@ -639,9 +857,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           )}
         </div>
 
-        {/* Floating Category Dropdown Popover (Only opens on click, auto-dismisses on selection) */}
+        {/* Floating UE5 Category Menu Popover */}
         {activeNavGroup && (
-          <div className="flex flex-wrap justify-center items-center gap-1.5 max-w-[95vw] bg-slate-950/95 border border-slate-700/80 px-2.5 py-1.5 rounded-xl shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex flex-wrap justify-center items-center gap-1.5 max-w-[95vw] bg-[#14171e]/95 border border-[#2a313d] px-2.5 py-1.5 rounded-lg shadow-2xl animate-in fade-in zoom-in-95 duration-150">
             {activeNavGroup === 'society' && (
               <>
                 <button
@@ -949,7 +1167,206 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         )}
       </div>
 
-      {/* Top Right: Economy & Resources Bar (Slim, Non-Overlapping on Phone & Tablet) */}
+      {/* Collapsible UE5 Scene Details & Quick Outliner Panel */}
+      {isOutlinerOpen && (
+        <aside className="pointer-events-auto hidden sm:flex flex-col gap-2.5 absolute top-14 left-3 w-64 bg-[#14171e]/95 border border-[#2a313d] rounded-xl p-3 text-slate-100 shadow-2xl z-20 animate-in fade-in slide-in-from-left-3 duration-150">
+          <div className="flex items-center justify-between border-b border-[#2a313d] pb-2">
+            <div className="flex items-center gap-2">
+              <Layers size={14} className="text-[#0e86ff]" />
+              <span className="font-ue-display text-xs font-bold uppercase tracking-wider text-slate-100">
+                Scene Details
+              </span>
+            </div>
+            <button
+              onClick={() => setIsOutlinerOpen(false)}
+              className="w-6 h-6 rounded text-slate-400 hover:text-white hover:bg-[#1c2028] flex items-center justify-center text-xs cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+
+          {onChangeGraphicsQuality && (
+            <div className="space-y-1">
+              <span className="font-ue-mono text-[10px] uppercase tracking-wider text-slate-400">
+                Render Quality
+              </span>
+              <div className="grid grid-cols-3 gap-1">
+                {([
+                  { id: 'cinematic', label: 'Cine' },
+                  { id: 'high', label: 'High' },
+                  { id: 'performance', label: 'Perf' },
+                ] as const).map((q) => (
+                  <button
+                    key={q.id}
+                    onClick={() => {
+                      soundManager.playClick();
+                      onChangeGraphicsQuality(q.id);
+                    }}
+                    className={`py-1 rounded text-[10px] font-ue-mono font-semibold border transition cursor-pointer ${
+                      graphicsQuality === q.id
+                        ? 'bg-[#0e86ff] border-[#4da6ff] text-white'
+                        : 'bg-[#0d1016] border-[#2a313d] text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="font-ue-mono uppercase tracking-wider text-slate-400">Lighting & Atmosphere</span>
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onCycleTimeOfDay();
+                }}
+                className="px-2 py-0.5 rounded bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-[#60b5ff] font-ue-mono text-[10px] cursor-pointer"
+              >
+                {timeIcons[timeOfDay]}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-[10px] font-ue-mono">
+              <span className="text-slate-400 uppercase">Swim Velocity</span>
+              <span className="text-[#60b5ff] font-bold">{swimSpeed.toFixed(1)}x</span>
+            </div>
+            <input
+              type="range"
+              min="0.2"
+              max="2.5"
+              step="0.1"
+              value={swimSpeed}
+              onChange={(e) => onSpeedChange(parseFloat(e.target.value))}
+              className="w-full h-1.5 bg-[#0d1016] rounded appearance-none cursor-pointer accent-[#0e86ff]"
+            />
+          </div>
+
+          {onToggleExploreWalkMode && (
+            <div className="space-y-1 pt-1 border-t border-[#2a313d]">
+              <span className="font-ue-mono text-[10px] uppercase tracking-wider text-slate-400">
+                Character Traversal
+              </span>
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onToggleExploreWalkMode();
+                }}
+                className={`w-full py-1.5 px-2.5 rounded border text-[11px] font-semibold flex items-center justify-between transition cursor-pointer ${
+                  isExploreWalkMode
+                    ? 'bg-[#0e86ff]/25 border-[#0e86ff] text-white'
+                    : 'bg-[#0d1016] border-[#2a313d] text-slate-300 hover:text-white'
+                }`}
+              >
+                <span>{isExploreWalkMode ? '🚶 Third-Person Walk' : '🏊 Free Ocean Swim'}</span>
+                <span className="font-ue-mono text-[9px] text-[#60b5ff]">[V]</span>
+              </button>
+
+              {onToggleWalkiesMode && (
+                <button
+                  onClick={() => {
+                    soundManager.playClick();
+                    onToggleWalkiesMode();
+                  }}
+                  className={`w-full py-1.5 px-2.5 rounded border text-[11px] font-semibold flex items-center justify-between transition cursor-pointer ${
+                    isWalkiesMode
+                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                      : 'bg-[#0d1016] border-[#2a313d] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <span>{isWalkiesMode ? '🐾 Walkies: Following Behind' : '🐾 Walkies Mode (OFF)'}</span>
+                  <span className="font-ue-mono text-[9px] text-emerald-300">[F]</span>
+                </button>
+              )}
+
+              {onToggleShhhMode && (
+                <button
+                  onClick={() => onToggleShhhMode()}
+                  className={`w-full py-1.5 px-2.5 rounded border text-[11px] font-semibold flex items-center justify-between transition cursor-pointer ${
+                    isShhhMode
+                      ? 'bg-indigo-500/25 border-indigo-400 text-indigo-200'
+                      : 'bg-[#0d1016] border-[#2a313d] text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <span>{isShhhMode ? '🤫 Shhh Mode: Muted' : '🤫 Shhh Button (OFF)'}</span>
+                  <span className="font-ue-mono text-[9px] text-indigo-300">{isShhhMode ? 'QUIET' : 'TALK'}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <span className="font-ue-mono text-[10px] uppercase tracking-wider text-slate-400">
+              Viewport Camera
+            </span>
+            <div className="grid grid-cols-3 gap-1 text-[10px]">
+              {(['free', 'follow', 'panoramic'] as const).map((cam) => (
+                <button
+                  key={cam}
+                  onClick={() => {
+                    soundManager.playClick();
+                    onCameraModeChange(cam);
+                  }}
+                  className={`py-1 rounded border font-semibold capitalize transition cursor-pointer ${
+                    cameraMode === cam
+                      ? 'bg-[#0e86ff]/20 border-[#0e86ff]/70 text-white'
+                      : 'bg-[#0d1016] border-[#2a313d] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {cam}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[#2a313d] text-[10px]">
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                onOpenModelManager();
+              }}
+              className="py-1.5 px-2 rounded bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-slate-200 font-semibold cursor-pointer text-left truncate"
+            >
+              📦 Models ({customModelCount})
+            </button>
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                onOpenArchitect?.();
+              }}
+              className="py-1.5 px-2 rounded bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-amber-300 font-semibold cursor-pointer text-left truncate"
+            >
+              🏗️ Architect
+            </button>
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                onSummonWild();
+              }}
+              className="py-1.5 px-2 rounded bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-rose-300 font-semibold cursor-pointer text-left truncate"
+            >
+              ⚔️ Summon Wild
+            </button>
+            {onOpenAudioStudio && (
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onOpenAudioStudio();
+                }}
+                className="py-1.5 px-2 rounded bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-purple-300 font-semibold cursor-pointer text-left truncate"
+              >
+                🎵 MP3 Studio
+              </button>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {/* Top Right: UE5 Economy & Content Inspector Bar */}
       {isResourcesHidden ? (
         <button
           onClick={() => {
@@ -957,25 +1374,25 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             toggleResources();
           }}
           className={`pointer-events-auto absolute ${
-            isCompactViewport ? 'top-10 right-1.5 h-7 px-2 text-[10px]' : 'top-10 md:top-2.5 right-2 md:right-3.5 h-7.5 px-2.5 text-[11px]'
-          } flex items-center gap-1.5 bg-slate-950/88 hover:bg-slate-900 border border-amber-500/40 rounded-full shadow-lg backdrop-blur-md font-semibold text-amber-300 transition active:scale-95 group cursor-pointer z-20`}
-          title="Expand Resource Tab (or press View/Back on Xbox controller)"
+            isCompactViewport ? 'top-10.5 right-1.5 h-7 px-2 text-[10px]' : 'top-11 md:top-2.5 right-2 md:right-3 h-7.5 px-2.5 text-[11px]'
+          } flex items-center gap-1.5 bg-[#12151b]/95 hover:bg-[#1c2028] border border-[#2a313d] rounded-lg shadow-xl font-ue-mono font-semibold text-amber-300 transition cursor-pointer z-20`}
+          title="Expand Resource Inspector (or press View/Back on Xbox controller)"
         >
           <span className="flex items-center gap-1 font-bold">💰 {inventory.playerCoins}</span>
           <span className="text-slate-600">|</span>
-          <span className="text-emerald-400 font-mono text-[10px]">🍖 {inventory.whaleMeat + inventory.sharkMeat}</span>
+          <span className="text-emerald-400 text-[10px]">🍖 {inventory.whaleMeat + inventory.sharkMeat}</span>
           <span className="text-slate-600">|</span>
-          <span className="text-sky-300 flex items-center gap-1 text-[10px] group-hover:text-sky-200">
-            <Eye size={11} className="text-sky-400" />
+          <span className="text-[#60b5ff] flex items-center gap-1 text-[10px]">
+            <Eye size={11} className="text-[#0e86ff]" />
             <span>Dock ▼</span>
           </span>
         </button>
       ) : (
-        <div className="pointer-events-auto absolute top-10 sm:top-10.5 right-1.5 sm:right-3.5 bg-slate-950/95 border border-slate-700/80 rounded-2xl p-2 sm:p-2.5 shadow-2xl backdrop-blur-xl w-64 sm:w-72 max-w-[92vw] max-h-[68dvh] overflow-y-auto flex flex-col gap-1.5 sm:gap-2 z-30 animate-in fade-in zoom-in-95 duration-150">
-          <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
-            <span className="text-xs font-bold text-amber-300 flex items-center gap-1">💰 {inventory.playerCoins} Coins</span>
+        <div className="pointer-events-auto absolute top-11 sm:top-11.5 right-1.5 sm:right-3 bg-[#14171e]/95 border border-[#2a313d] rounded-xl p-2 sm:p-2.5 shadow-2xl w-64 sm:w-72 max-w-[92vw] max-h-[68dvh] overflow-y-auto flex flex-col gap-1.5 sm:gap-2 z-30 animate-in fade-in zoom-in-95 duration-150">
+          <div className="flex items-center justify-between border-b border-[#2a313d] pb-1.5">
+            <span className="text-xs font-ue-mono font-bold text-amber-300 flex items-center gap-1">💰 {inventory.playerCoins} Coins</span>
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-800/30">
+              <span className="text-[10px] font-ue-mono text-emerald-400 bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-800/40">
                 🍖 {inventory.whaleMeat + inventory.sharkMeat}
               </span>
               <button
@@ -983,7 +1400,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   soundManager.playClick();
                   onSummonWild();
                 }}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-xs transition cursor-pointer"
+                className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer"
               >
                 Summon ⚔️
               </button>
@@ -992,8 +1409,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   soundManager.playClick();
                   toggleResources();
                 }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                title="Hide Resource Tab"
+                className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-[#1c2028] transition cursor-pointer"
+                title="Hide Resource Inspector"
               >
                 <EyeOff size={13} />
               </button>
@@ -1149,11 +1566,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
       )}
 
-      {/* Mobile Multi-Touch Virtual Controls Overlay (Bigger Touch Targets for Thumb Play) */}
-      {controlScheme === 'minecraft' && (
+      {/* Mobile Multi-Touch Virtual Gamepad Controls (UE5 Dark Graphite Pad) */}
+      {(controlScheme === 'minecraft' || isExploreWalkMode) && (
         <div className="pointer-events-auto absolute bottom-3 left-2.5 sm:bottom-4 sm:left-4 flex items-end gap-2 sm:gap-2.5 select-none touch-none z-20">
-          {/* Virtual D-Pad / Squircle Joystick */}
-          <div className="bg-slate-950/75 border border-sky-400/30 p-1.5 rounded-2xl backdrop-blur-md shadow-xl grid grid-cols-3 gap-1 w-32 h-32 sm:w-36 sm:h-36">
+          {/* Virtual D-Pad */}
+          <div className="bg-[#12151b]/90 border border-[#2a313d] p-1.5 rounded-xl shadow-2xl grid grid-cols-3 gap-1 w-32 h-32 sm:w-36 sm:h-36">
             <div />
             <button
               onPointerDown={(e) => {
@@ -1163,8 +1580,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onPointerUp={() => setMobileKeys((k) => ({ ...k, forward: false }))}
               onPointerCancel={() => setMobileKeys((k) => ({ ...k, forward: false }))}
               onPointerLeave={() => setMobileKeys((k) => ({ ...k, forward: false }))}
-              className="bg-slate-900/95 active:bg-sky-500 border border-slate-700/70 text-white rounded-xl flex items-center justify-center font-bold shadow transition cursor-pointer touch-none"
-              aria-label="Swim Forward"
+              className="bg-[#1c2028] active:bg-[#0e86ff] border border-[#2e3646] text-white rounded-lg flex items-center justify-center font-bold transition cursor-pointer touch-none"
+              aria-label={isExploreWalkMode ? 'Walk Forward' : 'Swim Forward'}
             >
               <ArrowUp size={18} />
             </button>
@@ -1178,14 +1595,14 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onPointerUp={() => setMobileKeys((k) => ({ ...k, left: false }))}
               onPointerCancel={() => setMobileKeys((k) => ({ ...k, left: false }))}
               onPointerLeave={() => setMobileKeys((k) => ({ ...k, left: false }))}
-              className="bg-slate-900/95 active:bg-sky-500 border border-slate-700/70 text-white rounded-xl flex items-center justify-center font-bold shadow transition cursor-pointer touch-none"
-              aria-label="Swim Left"
+              className="bg-[#1c2028] active:bg-[#0e86ff] border border-[#2e3646] text-white rounded-lg flex items-center justify-center font-bold transition cursor-pointer touch-none"
+              aria-label={isExploreWalkMode ? 'Walk Left' : 'Swim Left'}
             >
               <ArrowLeft size={18} />
             </button>
 
-            <div className="rounded-lg bg-sky-950/50 border border-sky-500/20 text-[9px] font-mono text-sky-300 font-bold flex items-center justify-center">
-              SWIM
+            <div className="rounded-md bg-[#0d1016] border border-[#2a313d] text-[9px] font-ue-mono text-[#60b5ff] font-bold flex items-center justify-center">
+              {isExploreWalkMode ? (isExplorerSwimming ? '3P SWIM' : 'WALK') : 'SWIM'}
             </div>
 
             <button
@@ -1196,8 +1613,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onPointerUp={() => setMobileKeys((k) => ({ ...k, right: false }))}
               onPointerCancel={() => setMobileKeys((k) => ({ ...k, right: false }))}
               onPointerLeave={() => setMobileKeys((k) => ({ ...k, right: false }))}
-              className="bg-slate-900/95 active:bg-sky-500 border border-slate-700/70 text-white rounded-xl flex items-center justify-center font-bold shadow transition cursor-pointer touch-none"
-              aria-label="Swim Right"
+              className="bg-[#1c2028] active:bg-[#0e86ff] border border-[#2e3646] text-white rounded-lg flex items-center justify-center font-bold transition cursor-pointer touch-none"
+              aria-label={isExploreWalkMode ? 'Walk Right' : 'Swim Right'}
             >
               <ArrowRight size={18} />
             </button>
@@ -1211,54 +1628,158 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onPointerUp={() => setMobileKeys((k) => ({ ...k, back: false }))}
               onPointerCancel={() => setMobileKeys((k) => ({ ...k, back: false }))}
               onPointerLeave={() => setMobileKeys((k) => ({ ...k, back: false }))}
-              className="bg-slate-900/95 active:bg-sky-500 border border-slate-700/70 text-white rounded-xl flex items-center justify-center font-bold shadow transition cursor-pointer touch-none"
-              aria-label="Swim Backward"
+              className="bg-[#1c2028] active:bg-[#0e86ff] border border-[#2e3646] text-white rounded-lg flex items-center justify-center font-bold transition cursor-pointer touch-none"
+              aria-label={isExploreWalkMode ? 'Walk Backward' : 'Swim Backward'}
             >
               <ArrowDown size={18} />
             </button>
             <div />
           </div>
 
-          {/* Up & Down Float Pillar */}
-          <div className="w-12 sm:w-14 h-32 sm:h-36 bg-slate-950/75 border border-sky-400/30 rounded-2xl p-1 flex flex-col justify-between gap-1.5 backdrop-blur-md shadow-xl">
-            <button
-              onPointerDown={(e) => {
-                e.preventDefault();
-                setMobileKeys((k) => ({ ...k, up: true }));
-              }}
-              onPointerUp={() => setMobileKeys((k) => ({ ...k, up: false }))}
-              onPointerCancel={() => setMobileKeys((k) => ({ ...k, up: false }))}
-              onPointerLeave={() => setMobileKeys((k) => ({ ...k, up: false }))}
-              className="flex-1 w-full bg-sky-600/85 active:bg-sky-400 border border-sky-400 text-white rounded-xl flex flex-col items-center justify-center font-black text-[10px] shadow transition cursor-pointer touch-none"
-              aria-label="Float Up"
-            >
-              <ArrowUp size={16} />
-              <span>UP</span>
-            </button>
+          {/* Right Action Pillar: JUMP + RUN + SWIM in Walk Mode, UP + DIVE + WALK in 3P Swim Mode, UP + DN otherwise */}
+          {isExploreWalkMode ? (
+            <div className="w-15 sm:w-16 h-32 sm:h-36 bg-[#12151b]/90 border border-[#2a313d] rounded-xl p-1 flex flex-col justify-between gap-1 shadow-2xl">
+              {isExplorerSwimming ? (
+                <>
+                  <button
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      setMobileKeys((k) => ({ ...k, up: true }));
+                    }}
+                    onPointerUp={() => setMobileKeys((k) => ({ ...k, up: false }))}
+                    onPointerCancel={() => setMobileKeys((k) => ({ ...k, up: false }))}
+                    onPointerLeave={() => setMobileKeys((k) => ({ ...k, up: false }))}
+                    className="flex-1 w-full bg-[#0e86ff] active:bg-[#38a3ff] border border-[#4da6ff] text-white rounded-lg flex items-center justify-center gap-0.5 font-ue-mono font-bold text-[10px] transition cursor-pointer touch-none"
+                    aria-label="Swim Up"
+                  >
+                    <ArrowUp size={13} />
+                    <span>UP</span>
+                  </button>
 
-            <button
-              onPointerDown={(e) => {
-                e.preventDefault();
-                setMobileKeys((k) => ({ ...k, down: true }));
-              }}
-              onPointerUp={() => setMobileKeys((k) => ({ ...k, down: false }))}
-              onPointerCancel={() => setMobileKeys((k) => ({ ...k, down: false }))}
-              onPointerLeave={() => setMobileKeys((k) => ({ ...k, down: false }))}
-              className="flex-1 w-full bg-indigo-600/85 active:bg-indigo-400 border border-indigo-400 text-white rounded-xl flex flex-col items-center justify-center font-black text-[10px] shadow transition cursor-pointer touch-none"
-              aria-label="Dive Down"
-            >
-              <ArrowDown size={16} />
-              <span>DN</span>
-            </button>
-          </div>
+                  <button
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      setMobileKeys((k) => ({ ...k, down: true }));
+                    }}
+                    onPointerUp={() => setMobileKeys((k) => ({ ...k, down: false }))}
+                    onPointerCancel={() => setMobileKeys((k) => ({ ...k, down: false }))}
+                    onPointerLeave={() => setMobileKeys((k) => ({ ...k, down: false }))}
+                    className="flex-1 w-full bg-[#1c2028] active:bg-[#0e86ff] border border-[#2e3646] text-slate-200 rounded-lg flex items-center justify-center gap-0.5 font-ue-mono font-bold text-[10px] transition cursor-pointer touch-none"
+                    aria-label="Swim Dive"
+                  >
+                    <ArrowDown size={13} />
+                    <span>DIVE</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      onExplorerJump?.();
+                    }}
+                    className="flex-1 w-full bg-[#0e86ff] active:bg-[#38a3ff] border border-[#4da6ff] text-white rounded-lg flex items-center justify-center gap-0.5 font-ue-mono font-bold text-[10px] transition cursor-pointer touch-none"
+                    aria-label="Jump (Double-tap to Swim)"
+                  >
+                    <ArrowUp size={13} />
+                    <span>JUMP</span>
+                  </button>
+
+                  <button
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      onToggleExplorerSprint?.();
+                    }}
+                    className={`flex-1 w-full border rounded-lg flex items-center justify-center gap-0.5 font-ue-mono font-bold text-[10px] transition cursor-pointer touch-none ${
+                      isExplorerSprinting
+                        ? 'bg-amber-500 border-amber-300 text-slate-950'
+                        : 'bg-[#1c2028] border-[#2e3646] text-slate-200 hover:text-white'
+                    }`}
+                    aria-label="Toggle Sprint"
+                  >
+                    <span>⚡</span>
+                    <span>{isExplorerSprinting ? 'RUN ON' : 'RUN'}</span>
+                  </button>
+                </>
+              )}
+
+              {onToggleExplorerSwimming && (
+                <button
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    onToggleExplorerSwimming();
+                  }}
+                  className={`flex-1 w-full border rounded-lg flex items-center justify-center gap-0.5 font-ue-mono font-bold text-[10px] transition cursor-pointer touch-none ${
+                    isExplorerSwimming
+                      ? 'bg-cyan-500 border-cyan-300 text-slate-950'
+                      : 'bg-[#1c2028] border-[#2e3646] text-cyan-300 hover:text-white'
+                  }`}
+                  aria-label="Toggle 3rd-Person Swim"
+                >
+                  <span>{isExplorerSwimming ? '🚶 WALK' : '🏊 SWIM'}</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="w-12 sm:w-14 h-32 sm:h-36 bg-[#12151b]/90 border border-[#2a313d] rounded-xl p-1 flex flex-col justify-between gap-1.5 shadow-2xl">
+              <button
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  setMobileKeys((k) => ({ ...k, up: true }));
+                }}
+                onPointerUp={() => setMobileKeys((k) => ({ ...k, up: false }))}
+                onPointerCancel={() => setMobileKeys((k) => ({ ...k, up: false }))}
+                onPointerLeave={() => setMobileKeys((k) => ({ ...k, up: false }))}
+                className="flex-1 w-full bg-[#0e86ff]/85 active:bg-[#38a3ff] border border-[#4da6ff] text-white rounded-lg flex flex-col items-center justify-center font-ue-mono font-bold text-[10px] transition cursor-pointer touch-none"
+                aria-label="Float Up"
+              >
+                <ArrowUp size={16} />
+                <span>UP</span>
+              </button>
+
+              <button
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  setMobileKeys((k) => ({ ...k, down: true }));
+                }}
+                onPointerUp={() => setMobileKeys((k) => ({ ...k, down: false }))}
+                onPointerCancel={() => setMobileKeys((k) => ({ ...k, down: false }))}
+                onPointerLeave={() => setMobileKeys((k) => ({ ...k, down: false }))}
+                className="flex-1 w-full bg-[#1c2028] active:bg-[#0e86ff] border border-[#2e3646] text-slate-200 rounded-lg flex flex-col items-center justify-center font-ue-mono font-bold text-[10px] transition cursor-pointer touch-none"
+                aria-label="Dive Down"
+              >
+                <ArrowDown size={16} />
+                <span>DN</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
+      {/* Third-Person On-Foot Proximity [E] Interact Prompt */}
+      {isExploreWalkMode && nearbyInteractTarget && onExplorerInteract && (
+        <div className="pointer-events-auto absolute bottom-12 sm:bottom-14 left-1/2 -translate-x-1/2 z-30 animate-in fade-in zoom-in-95 duration-150">
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              onExplorerInteract();
+            }}
+            className="flex items-center gap-2.5 px-4 py-2 rounded-lg bg-[#14171e] hover:bg-[#1c212b] border border-[#0e86ff] shadow-2xl text-slate-100 transition cursor-pointer active:scale-95"
+          >
+            <span className="px-2 py-0.5 rounded bg-[#0e86ff] text-white font-ue-mono font-bold text-xs">
+              E
+            </span>
+            <span className="text-xs sm:text-sm font-semibold text-white whitespace-nowrap">
+              Interact · <span className="text-[#60b5ff]">{nearbyInteractTarget.label}</span>
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Floating Toast Notification */}
       {toastMessage && (
-        <div className="pointer-events-auto absolute top-18 sm:top-20 left-1/2 -translate-x-1/2 bg-sky-950/95 border border-sky-400 text-sky-200 text-[11px] sm:text-xs font-semibold py-1.5 sm:py-2 px-3 sm:px-4 rounded-full shadow-2xl flex items-center gap-1.5 sm:gap-2 animate-bounce max-w-[92vw] truncate z-40">
-          <Sparkles size={13} className="text-sky-300 shrink-0" />
+        <div className="pointer-events-auto absolute top-18 sm:top-20 left-1/2 -translate-x-1/2 bg-[#14171e]/95 border border-[#0e86ff]/70 text-slate-100 text-[11px] sm:text-xs font-semibold py-1.5 sm:py-2 px-3 sm:px-4 rounded-lg shadow-2xl flex items-center gap-1.5 sm:gap-2 max-w-[92vw] truncate z-40">
+          <Sparkles size={13} className="text-[#0e86ff] shrink-0" />
           <span className="truncate">{toastMessage}</span>
         </div>
       )}
@@ -1267,7 +1788,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       {oreoBubble && oreoBubble.visible && (
         <div
           key={oreoBubble.text}
-          className="pointer-events-auto absolute -translate-x-1/2 -translate-y-full bg-slate-900/95 border-2 border-sky-400 text-white rounded-2xl p-2.5 sm:p-3.5 shadow-2xl shadow-sky-950/80 w-52 sm:w-56 text-center flex flex-col gap-2 animate-pop-bubble z-30 after:content-[''] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-8 after:border-transparent after:border-t-sky-400"
+          className="pointer-events-auto absolute -translate-x-1/2 -translate-y-full bg-[#14171e]/95 border border-[#0e86ff] text-white rounded-xl p-2.5 sm:p-3.5 shadow-2xl w-52 sm:w-56 text-center flex flex-col gap-2 animate-pop-bubble z-30 after:content-[''] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-8 after:border-transparent after:border-t-[#0e86ff]"
           style={{
             left: `${Math.max(110, Math.min(window.innerWidth - 110, oreoBubble.x))}px`,
             top: `${Math.max(120, Math.min(window.innerHeight - 80, oreoBubble.y - 20))}px`,
@@ -1387,7 +1908,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       )}
 
       {/* Dynamic 3D Socio-Economic Whale Speech Bubbles */}
-      {whaleSpeechBubbles && whaleSpeechBubbles.map((bubble) => {
+      {!isShhhMode && whaleSpeechBubbles && whaleSpeechBubbles.map((bubble) => {
         const clampedX = Math.max(115, Math.min(window.innerWidth - 115, bubble.screenPos.x));
         const clampedY = Math.max(120, Math.min(window.innerHeight - 90, bubble.screenPos.y - 35));
 
@@ -1455,42 +1976,148 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
       {/* Bottom Hint Banner (Desktop Only - hidden on mobile/tablet so D-Pad stays roomy) */}
       {!gamepadState.connected && (
-        <div className="pointer-events-none hidden md:flex absolute bottom-2.5 left-1/2 -translate-x-1/2 bg-slate-950/75 border border-slate-800/80 text-slate-400 text-[10px] px-3 py-0.5 rounded-full shadow-lg backdrop-blur-xs items-center gap-1.5 max-w-[80vw] truncate z-10">
-          <span>💡</span>
+        <div className="pointer-events-none hidden md:flex absolute bottom-2.5 left-1/2 -translate-x-1/2 bg-[#12151b]/90 border border-[#2a313d] text-slate-400 text-[10px] px-3 py-1 rounded-md shadow-lg items-center gap-1.5 max-w-[85vw] truncate z-10">
+          <span className="font-ue-mono text-[#0e86ff] font-bold">
+            {isExploreWalkMode
+              ? isExplorerSwimming
+                ? '3P SWIM'
+                : 'EXPLORE WALK'
+              : controlScheme === 'minecraft'
+              ? 'WASD SWIM'
+              : 'ORBIT CAM'}
+          </span>
+          <span className="text-slate-600">·</span>
           <span className="truncate">
-            <strong className="text-sky-300">{controlScheme === 'minecraft' ? 'WASD Swim:' : 'Orbit Camera:'}</strong>{' '}
-            {controlScheme === 'minecraft'
-              ? 'WASD to swim, Space float up, Shift dive down, click animals to pet/feed!'
-              : 'Click & drag to orbit cove, scroll to zoom, click animals to interact.'}
+            {isExploreWalkMode
+              ? isExplorerSwimming
+                ? 'Arrows/A/S/D Swim · Space Up · C Dive · Shift Boost · W Walk Mode · E Interact'
+                : 'WASD Move · Shift Run · Space Jump · Double-Space Swim · Drag Look · E Interact · V Exit'
+              : controlScheme === 'minecraft'
+              ? 'WASD to swim · Space float up · Shift dive down · V Third-Person Walk · Click animals'
+              : 'Click & drag to orbit cove · Scroll to zoom · V Third-Person Walk · Click animals'}
           </span>
         </div>
       )}
 
-      {/* Settings Modal */}
+      {/* UE5 Project & Engine Settings Modal */}
       {isSettingsOpen && (
-        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-slate-900/95 border-2 border-sky-400 rounded-3xl p-4 sm:p-6 text-white shadow-2xl shadow-sky-950/80 max-h-[92dvh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-700 pb-3 mb-3.5">
+        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/80 animate-in fade-in duration-150">
+          <div className="w-full max-w-md bg-[#14171e] border border-[#2e3646] rounded-xl p-4 sm:p-6 text-slate-100 shadow-2xl max-h-[92dvh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#2a313d] pb-3 mb-3.5">
               <div className="flex items-center gap-2">
-                <Settings className="text-sky-400" size={20} />
-                <h3 className="font-bold text-base sm:text-lg text-sky-200">Game & Control Settings</h3>
+                <Settings className="text-[#0e86ff]" size={18} />
+                <h3 className="font-ue-display font-bold text-base sm:text-lg uppercase tracking-wide text-slate-100">
+                  Engine & Control Settings
+                </h3>
               </div>
               <button
                 onClick={closeSettings}
-                className="w-9 h-9 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-sm cursor-pointer transition"
+                className="w-8 h-8 rounded-md bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-slate-300 hover:text-white flex items-center justify-center text-sm cursor-pointer transition"
               >
                 ✕
               </button>
             </div>
 
             <div className="space-y-3.5">
-              {/* Custom Screen Orientation & Mobile Layout Card */}
-              <div className="bg-slate-950/80 border border-sky-500/40 rounded-2xl p-3.5 space-y-3">
+              {/* Unreal Engine Viewport & Render Quality Card */}
+              <div className="bg-[#0d1016] border border-[#2a313d] rounded-lg p-3.5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Smartphone size={16} className="text-sky-400" />
+                    <Sliders size={15} className="text-[#0e86ff]" />
                     <div>
-                      <span className="text-xs font-bold text-sky-200 block">
+                      <span className="text-xs font-ue-display font-bold uppercase tracking-wide text-slate-100 block">
+                        Unreal Viewport & Rendering
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        Shading mode, post-processing quality & live FPS telemetry
+                      </span>
+                    </div>
+                  </div>
+                  {onToggleViewportStats && (
+                    <button
+                      onClick={() => {
+                        soundManager.playClick();
+                        onToggleViewportStats();
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[10px] font-ue-mono font-bold border transition cursor-pointer shrink-0 ${
+                        showViewportStats
+                          ? 'bg-[#0e86ff] border-[#4da6ff] text-white'
+                          : 'bg-[#1c2028] border-[#2a313d] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      STAT FPS: {showViewportStats ? 'ON' : 'OFF'}
+                    </button>
+                  )}
+                </div>
+
+                {onChangeViewportRenderMode && (
+                  <div>
+                    <span className="text-[10px] font-ue-mono font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
+                      Viewport Shading Mode
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5 text-xs">
+                      {([
+                        { id: 'lit', label: 'Lit PBR' },
+                        { id: 'unlit', label: 'Unlit' },
+                        { id: 'wireframe', label: 'Wireframe' },
+                      ] as const).map((m) => (
+                        <button
+                          key={m.id}
+                          onClick={() => {
+                            soundManager.playClick();
+                            onChangeViewportRenderMode(m.id);
+                          }}
+                          className={`min-h-[36px] py-1.5 px-2 rounded-md border text-center transition font-semibold cursor-pointer ${
+                            viewportRenderMode === m.id
+                              ? 'bg-[#0e86ff] border-[#4da6ff] text-white'
+                              : 'bg-[#181c24] border-[#2a313d] text-slate-300 hover:bg-[#202631]'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {onChangeGraphicsQuality && (
+                  <div>
+                    <span className="text-[10px] font-ue-mono font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
+                      Render Quality Preset
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5 text-xs">
+                      {([
+                        { id: 'cinematic', label: 'Cinematic' },
+                        { id: 'high', label: 'High' },
+                        { id: 'performance', label: 'Performance' },
+                      ] as const).map((q) => (
+                        <button
+                          key={q.id}
+                          onClick={() => {
+                            soundManager.playClick();
+                            onChangeGraphicsQuality(q.id);
+                          }}
+                          className={`min-h-[36px] py-1.5 px-2 rounded-md border text-center transition font-semibold cursor-pointer ${
+                            graphicsQuality === q.id
+                              ? 'bg-amber-500 border-amber-300 text-slate-950 font-bold'
+                              : 'bg-[#181c24] border-[#2a313d] text-slate-300 hover:bg-[#202631]'
+                          }`}
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Custom Screen Orientation & Mobile Layout Card */}
+              <div className="bg-[#0d1016] border border-[#2a313d] rounded-lg p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Smartphone size={16} className="text-[#0e86ff]" />
+                    <div>
+                      <span className="text-xs font-bold text-slate-100 block">
                         Screen Orientation & Mobile Layout
                       </span>
                       <span className="text-[10px] text-slate-400">
@@ -1500,7 +2127,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   </div>
                   <button
                     onClick={handleToggleFullscreen}
-                    className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-200 flex items-center gap-1 cursor-pointer shrink-0 min-h-[34px]"
+                    className="px-2.5 py-1.5 rounded-md text-[11px] font-bold bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-slate-200 flex items-center gap-1 cursor-pointer shrink-0 min-h-[34px]"
                     title="Fullscreen helps Android/tablet browsers lock screen orientation"
                   >
                     {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -1641,10 +2268,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => onToggleControlScheme('minecraft')}
-                    className={`p-3 rounded-xl border text-left transition ${
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       controlScheme === 'minecraft'
-                        ? 'bg-sky-600/40 border-sky-400 text-white font-bold'
-                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                        ? 'bg-[#0e86ff]/25 border-[#0e86ff] text-white font-bold'
+                        : 'bg-[#1c2028] border-[#2a313d] text-slate-300 hover:bg-[#252b36]'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 mb-1">
@@ -1658,10 +2285,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
                   <button
                     onClick={() => onToggleControlScheme('orbit')}
-                    className={`p-3 rounded-xl border text-left transition ${
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       controlScheme === 'orbit'
-                        ? 'bg-sky-600/40 border-sky-400 text-white font-bold'
-                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                        ? 'bg-[#0e86ff]/25 border-[#0e86ff] text-white font-bold'
+                        : 'bg-[#1c2028] border-[#2a313d] text-slate-300 hover:bg-[#252b36]'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 mb-1">
@@ -1673,6 +2300,96 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     </p>
                   </button>
                 </div>
+
+                {onToggleExploreWalkMode && (
+                  <button
+                    onClick={() => {
+                      soundManager.playClick();
+                      onToggleExploreWalkMode();
+                    }}
+                    className={`mt-2 w-full p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
+                      isExploreWalkMode
+                        ? 'bg-[#0e86ff]/25 border-[#0e86ff] text-white'
+                        : 'bg-[#1c2028] border-[#2a313d] text-slate-300 hover:bg-[#252b36]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-1.5 font-bold text-sm">
+                        <span>🚶</span>
+                        <span>Third-Person Seafloor Explore Mode</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 font-normal mt-0.5">
+                        Walk, run, jump along the ocean floor and interact [E] with animals on foot.
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded text-[10px] font-ue-mono font-bold shrink-0 ${
+                        isExploreWalkMode ? 'bg-[#0e86ff] text-white' : 'bg-[#0d1016] text-slate-400'
+                      }`}
+                    >
+                      {isExploreWalkMode ? 'ACTIVE' : 'OFF'}
+                    </span>
+                  </button>
+                )}
+
+                {onToggleWalkiesMode && (
+                  <button
+                    onClick={() => {
+                      soundManager.playClick();
+                      onToggleWalkiesMode();
+                    }}
+                    className={`mt-2 w-full p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
+                      isWalkiesMode
+                        ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                        : 'bg-[#1c2028] border-[#2a313d] text-slate-300 hover:bg-[#252b36]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-1.5 font-bold text-sm">
+                        <span>🐾</span>
+                        <span>Walkies Mode (Follow From Behind) [F]</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 font-normal mt-0.5">
+                        When ON, your whale trails behind you at a comfortable distance instead of roaming freely in the cove.
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded text-[10px] font-ue-mono font-bold shrink-0 ${
+                        isWalkiesMode ? 'bg-emerald-500 text-slate-950' : 'bg-[#0d1016] text-slate-400'
+                      }`}
+                    >
+                      {isWalkiesMode ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                )}
+
+                {onToggleShhhMode && (
+                  <button
+                    onClick={() => onToggleShhhMode()}
+                    className={`mt-2 w-full p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
+                      isShhhMode
+                        ? 'bg-indigo-500/20 border-indigo-400 text-white'
+                        : 'bg-[#1c2028] border-[#2a313d] text-slate-300 hover:bg-[#252b36]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-1.5 font-bold text-sm">
+                        <span>🤫</span>
+                        <span>Shhh Button (Mute Animal Chatter &amp; Bubbles)</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 font-normal mt-0.5">
+                        Mutes animal vocalizations and stops animals from talking to each other or showing speech bubbles.
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded text-[10px] font-ue-mono font-bold shrink-0 ${
+                        isShhhMode ? 'bg-indigo-500 text-white' : 'bg-[#0d1016] text-slate-400'
+                      }`}
+                    >
+                      {isShhhMode ? 'MUTED' : 'OFF'}
+                    </span>
+                  </button>
+                )}
               </div>
 
               {/* Xbox One Controller Settings & Custom Mapping */}
@@ -2117,7 +2834,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               {/* Close Button */}
               <button
                 onClick={closeSettings}
-                className="w-full mt-2 py-3 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 font-bold text-sm text-white shadow-lg transition cursor-pointer"
+                className="w-full mt-2 py-3 min-h-[44px] rounded-lg bg-[#0e86ff] hover:bg-[#1e93ff] font-ue-display font-bold uppercase tracking-wide text-sm text-white shadow-lg transition cursor-pointer"
               >
                 Save & Close
               </button>
@@ -2128,10 +2845,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
       {/* Nintendogs Close-Up Interactive Screen Dock */}
       {isNintendogsMode && (
-        <div className="pointer-events-auto absolute bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 bg-slate-900/95 border-2 border-pink-400 rounded-2xl sm:rounded-3xl p-2.5 sm:p-3 shadow-2xl flex flex-col items-center gap-2 max-w-[94vw] backdrop-blur-md animate-in slide-in-from-bottom-6 z-40">
+        <div className="pointer-events-auto absolute bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 bg-[#14171e]/95 border border-pink-500/80 rounded-xl p-2.5 sm:p-3 shadow-2xl flex flex-col items-center gap-2 max-w-[94vw] animate-in slide-in-from-bottom-6 z-40">
           <div className="flex items-center gap-2 text-[11px] sm:text-xs font-bold text-pink-200 text-center">
-            <span className="w-2.5 h-2.5 rounded-full bg-pink-400 animate-ping shrink-0" />
-            <span>🐾 Oreo at the Glass — Stroke screen or feed treats! 💕</span>
+            <span className="w-2 h-2 rounded-sm bg-pink-400 shrink-0" />
+            <span>Oreo at the Glass — Stroke screen or feed treats</span>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-center">
@@ -2140,7 +2857,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 soundManager.playHappyWhaleCry();
                 onFeedFish();
               }}
-              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
               title="Feed 1 Fish Treat directly at the glass"
             >
               <span>🐟</span>
@@ -2152,7 +2869,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 soundManager.playHappyWhaleCry();
                 onFeedKelp();
               }}
-              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white shadow transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-500 text-white transition cursor-pointer"
               title="Feed 1 Kelp Snack directly at the glass"
             >
               <span>🌿</span>
@@ -2165,7 +2882,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 soundManager.playCuteCry();
                 onTapGlass?.();
               }}
-              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-cyan-700 hover:bg-cyan-600 text-white shadow transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-lg text-xs font-bold bg-[#0e86ff] hover:bg-[#1e93ff] text-white transition cursor-pointer"
               title="Tap the glass to get Oreo's attention!"
             >
               <span>🖐️</span>
@@ -2176,7 +2893,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               onClick={() => {
                 soundManager.playEmotionCry('cute');
               }}
-              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-purple-700 hover:bg-purple-600 text-white shadow transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-lg text-xs font-bold bg-purple-700 hover:bg-purple-600 text-white transition cursor-pointer"
               title="Playful chirp vocalization"
             >
               <span>💖</span>
@@ -2188,11 +2905,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 soundManager.playClick();
                 onOpenCryStudio?.();
               }}
-              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/50 shadow transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-lg text-xs font-bold bg-[#1c2028] hover:bg-[#252b36] text-[#60b5ff] border border-[#2a313d] transition cursor-pointer"
               title="Open Whale Cry Studio"
             >
               <Mic size={13} />
-              <span>Cry Studio 🎙️</span>
+              <span>Cry Studio</span>
             </button>
 
             <button
@@ -2200,7 +2917,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 soundManager.playClick();
                 onToggleNintendogsMode?.();
               }}
-              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 shadow transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2.5 min-h-[40px] rounded-lg text-xs font-bold bg-[#1c2028] hover:bg-[#252b36] text-slate-300 border border-[#2a313d] transition cursor-pointer"
               title="Let Oreo swim back into the cove"
             >
               <span>🌊</span>
@@ -2210,39 +2927,36 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
       )}
 
-      {/* Xbox Controller Bar: Only show full prompts if controller is actually connected! */}
+      {/* Xbox Controller Bar */}
       {gamepadConfig.controllerMode && (
         gamepadState.connected ? (
-          <div
-            className="pointer-events-auto absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1 rounded-full shadow-2xl backdrop-blur-md text-[10px] font-mono z-30 select-none bg-slate-950/90 border border-emerald-500/50 text-slate-200 ring-1 ring-emerald-500/20"
-          >
+          <div className="pointer-events-auto absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1 rounded-md shadow-2xl text-[10px] font-ue-mono z-30 select-none bg-[#12151b]/95 border border-emerald-500/50 text-slate-200">
             <span className="flex items-center gap-1 font-bold text-emerald-400 whitespace-nowrap">
               <Gamepad2 size={12} />
               <span>Xbox</span>
             </span>
-            <span className="text-slate-600">•</span>
+            <span className="text-slate-600">·</span>
             <span className="text-slate-300">LS Move</span>
-            <span className="text-slate-600">•</span>
+            <span className="text-slate-600">·</span>
             <span className="text-slate-300">RS Look</span>
-            <span className="text-slate-600">•</span>
-            <span className="text-emerald-300 font-bold">RT Call 🐋</span>
-            <span className="text-slate-600">•</span>
+            <span className="text-slate-600">·</span>
+            <span className="text-emerald-300 font-bold">RT Call</span>
+            <span className="text-slate-600">·</span>
             <span className="text-green-300">A Up/Pet</span>
-            <span className="text-slate-600">•</span>
+            <span className="text-slate-600">·</span>
             <span className="text-pink-300">X Call</span>
-            <span className="text-slate-600">•</span>
-            <span className="text-indigo-300">LB/RB Tabs</span>
-            <span className="text-slate-600">•</span>
+            <span className="text-slate-600">·</span>
+            <span className="text-[#60b5ff]">LB/RB Tabs</span>
+            <span className="text-slate-600">·</span>
             <span className="text-rose-300">B Back</span>
           </div>
         ) : (
-          /* Subtle mini chip in bottom-right so it never clutters or overlaps touch controls */
           <button
             onClick={() => {
               soundManager.playClick();
               onOpenXboxTutorial?.();
             }}
-            className="pointer-events-auto absolute bottom-2.5 right-3.5 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-950/65 hover:bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-400 hover:text-emerald-300 transition cursor-pointer backdrop-blur-xs z-20"
+            className="pointer-events-auto absolute bottom-2.5 right-3.5 flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#12151b]/90 hover:bg-[#1c2028] border border-[#2a313d] text-[10px] font-ue-mono text-slate-400 hover:text-emerald-300 transition cursor-pointer z-20"
             title="Xbox Controller Guide & Setup"
           >
             <Gamepad2 size={11} className="text-emerald-400" />

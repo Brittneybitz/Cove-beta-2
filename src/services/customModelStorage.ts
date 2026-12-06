@@ -7,7 +7,7 @@ import {
 } from './projectAssetsClient';
 
 export type WorldSceneryTarget = 'house' | 'kelp' | 'coral' | 'memorial' | 'shipwreck' | 'gem' | 'sandFloor';
-export type ModelTarget = CreatureType | 'fish' | WorldSceneryTarget;
+export type ModelTarget = CreatureType | 'fish' | 'player' | WorldSceneryTarget;
 
 export interface SandFloorPreset {
   id: string;
@@ -26,6 +26,51 @@ export const SAND_FLOOR_PRESETS: SandFloorPreset[] = [
   { id: 'pink', name: 'Coral Pink Shell Sand', color: '#f472b6', repeat: 10, roughness: 0.8, description: 'Crushed pink sea shells and rosy quartz sand' },
 ];
 
+export const SCHOOL_FISH_COUNT = 16;
+
+export interface IndividualFishSkin {
+  slotIndex: number;
+  skinFileName: string;
+  skinAssetUrl?: string;
+  skinBuffer?: ArrayBuffer;
+  skinBase64?: string;
+  lastUpdated?: number;
+}
+
+export interface IndividualFishModel {
+  slotIndex: number;
+  sourceType: 'url' | 'file' | 'type' | 'default';
+  fishTypeId?: string;
+  url?: string;
+  assetUrl?: string;
+  fileName?: string;
+  fileBuffer?: ArrayBuffer;
+  base64Data?: string;
+  scale?: number;
+  offsetY?: number;
+  rotationY?: number;
+  lastUpdated?: number;
+}
+
+export interface FishTypeEntry {
+  id: string;
+  name: string;
+  sourceType: 'default' | 'url' | 'file';
+  url?: string;
+  assetUrl?: string;
+  fileName?: string;
+  fileBuffer?: ArrayBuffer;
+  base64Data?: string;
+  skinFileName?: string;
+  skinAssetUrl?: string;
+  skinBuffer?: ArrayBuffer;
+  skinBase64?: string;
+  scale: number;
+  offsetY: number;
+  rotationY?: number;
+  lastUpdated?: number;
+}
+
 export interface CustomModelConfig {
   target: ModelTarget;
   sourceType: 'default' | 'url' | 'file';
@@ -38,6 +83,9 @@ export interface CustomModelConfig {
   skinAssetUrl?: string;
   skinBuffer?: ArrayBuffer;
   skinBase64?: string;
+  individualSkins?: Record<number, IndividualFishSkin>;
+  individualModels?: Record<number, IndividualFishModel>;
+  fishTypes?: FishTypeEntry[];
   scale: number;
   offsetY: number;
   rotationY?: number;
@@ -152,12 +200,233 @@ export async function saveCustomModel(config: CustomModelConfig): Promise<void> 
     }
   }
 
+  // Normalize per-fish individual skin textures if present
+  let normalizedIndividualSkins: Record<number, IndividualFishSkin> | undefined;
+  const serverIndividualSkinsPayload: Record<string, any> = {};
+  if (config.individualSkins && Object.keys(config.individualSkins).length > 0) {
+    normalizedIndividualSkins = {};
+    for (const [rawIdx, slot] of Object.entries(config.individualSkins)) {
+      if (!slot || !slot.skinFileName) continue;
+      const slotIdx = Number(rawIdx);
+      if (!Number.isFinite(slotIdx) || slotIdx < 0) continue;
+
+      let sBuf = slot.skinBuffer;
+      let sB64 = slot.skinBase64;
+      if (sBuf && !sB64) {
+        try {
+          sB64 = arrayBufferToBase64(sBuf);
+        } catch {}
+      } else if (sB64 && !sBuf) {
+        try {
+          sBuf = base64ToArrayBuffer(sB64);
+        } catch {}
+      }
+
+      if (!sBuf && !sB64 && !slot.skinAssetUrl) continue;
+
+      normalizedIndividualSkins[slotIdx] = {
+        slotIndex: slotIdx,
+        skinFileName: slot.skinFileName,
+        skinAssetUrl: slot.skinAssetUrl,
+        skinBuffer: sBuf,
+        skinBase64: sB64,
+        lastUpdated: slot.lastUpdated || now,
+      };
+
+      serverIndividualSkinsPayload[String(slotIdx)] = {
+        slotIndex: slotIdx,
+        skinFileName: slot.skinFileName,
+        skinBase64: sB64,
+        preserveExistingSkin: !!slot.skinFileName && !sB64 && !!slot.skinAssetUrl,
+        lastUpdated: slot.lastUpdated || now,
+      };
+    }
+    if (Object.keys(normalizedIndividualSkins).length === 0) {
+      normalizedIndividualSkins = undefined;
+    }
+  }
+
+  // Normalize per-fish individual 3D models if present
+  let normalizedIndividualModels: Record<number, IndividualFishModel> | undefined;
+  const serverIndividualModelsPayload: Record<string, any> = {};
+  if (config.individualModels && Object.keys(config.individualModels).length > 0) {
+    normalizedIndividualModels = {};
+    for (const [rawIdx, slot] of Object.entries(config.individualModels)) {
+      if (!slot) continue;
+      const slotIdx = Number(rawIdx);
+      if (!Number.isFinite(slotIdx) || slotIdx < 0) continue;
+
+      if (slot.sourceType === 'type') {
+        if (!slot.fishTypeId) continue;
+        normalizedIndividualModels[slotIdx] = {
+          slotIndex: slotIdx,
+          sourceType: 'type',
+          fishTypeId: slot.fishTypeId,
+          scale: typeof slot.scale === 'number' ? slot.scale : undefined,
+          offsetY: typeof slot.offsetY === 'number' ? slot.offsetY : undefined,
+          rotationY: typeof slot.rotationY === 'number' ? slot.rotationY : undefined,
+          lastUpdated: slot.lastUpdated || now,
+        };
+        serverIndividualModelsPayload[String(slotIdx)] = {
+          slotIndex: slotIdx,
+          sourceType: 'type',
+          fishTypeId: slot.fishTypeId,
+          scale: typeof slot.scale === 'number' ? slot.scale : undefined,
+          offsetY: typeof slot.offsetY === 'number' ? slot.offsetY : undefined,
+          rotationY: typeof slot.rotationY === 'number' ? slot.rotationY : undefined,
+          lastUpdated: slot.lastUpdated || now,
+        };
+        continue;
+      }
+
+      if (slot.sourceType === 'default') {
+        normalizedIndividualModels[slotIdx] = {
+          slotIndex: slotIdx,
+          sourceType: 'default',
+          scale: slot.scale ?? 1.0,
+          offsetY: slot.offsetY ?? 0,
+          rotationY: slot.rotationY ?? 0,
+          lastUpdated: slot.lastUpdated || now,
+        };
+        serverIndividualModelsPayload[String(slotIdx)] = {
+          slotIndex: slotIdx,
+          sourceType: 'default',
+          scale: slot.scale ?? 1.0,
+          offsetY: slot.offsetY ?? 0,
+          rotationY: slot.rotationY ?? 0,
+          lastUpdated: slot.lastUpdated || now,
+        };
+        continue;
+      }
+
+      let mBuf = slot.fileBuffer;
+      let mB64 = slot.base64Data;
+      if (mBuf && !mB64) {
+        try {
+          mB64 = arrayBufferToBase64(mBuf);
+        } catch {}
+      } else if (mB64 && !mBuf) {
+        try {
+          mBuf = base64ToArrayBuffer(mB64);
+        } catch {}
+      }
+
+      if (slot.sourceType === 'file' && !mBuf && !mB64 && !slot.assetUrl) continue;
+      if (slot.sourceType === 'url' && !slot.url) continue;
+
+      normalizedIndividualModels[slotIdx] = {
+        slotIndex: slotIdx,
+        sourceType: slot.sourceType,
+        url: slot.url,
+        assetUrl: slot.assetUrl,
+        fileName: slot.fileName,
+        fileBuffer: mBuf,
+        base64Data: mB64,
+        scale: slot.scale ?? 1.0,
+        offsetY: slot.offsetY ?? 0,
+        rotationY: slot.rotationY ?? 0,
+        lastUpdated: slot.lastUpdated || now,
+      };
+
+      serverIndividualModelsPayload[String(slotIdx)] = {
+        slotIndex: slotIdx,
+        sourceType: slot.sourceType,
+        url: slot.url,
+        fileName: slot.fileName,
+        base64Data: mB64,
+        preserveExistingModel: slot.sourceType === 'file' && !mB64 && !!slot.assetUrl,
+        scale: slot.scale ?? 1.0,
+        offsetY: slot.offsetY ?? 0,
+        rotationY: slot.rotationY ?? 0,
+        lastUpdated: slot.lastUpdated || now,
+      };
+    }
+    if (Object.keys(normalizedIndividualModels).length === 0) {
+      normalizedIndividualModels = undefined;
+    }
+  }
+
+  // Normalize custom fish types list if present
+  let normalizedFishTypes: FishTypeEntry[] | undefined;
+  const serverFishTypesPayload: Record<string, any>[] = [];
+  if (config.fishTypes && config.fishTypes.length > 0) {
+    normalizedFishTypes = [];
+    for (const ft of config.fishTypes) {
+      if (!ft || !ft.id) continue;
+      let tBuf = ft.fileBuffer;
+      let tB64 = ft.base64Data;
+      if (tBuf && !tB64) {
+        try {
+          tB64 = arrayBufferToBase64(tBuf);
+        } catch {}
+      } else if (tB64 && !tBuf) {
+        try {
+          tBuf = base64ToArrayBuffer(tB64);
+        } catch {}
+      }
+
+      let sBuf = ft.skinBuffer;
+      let sB64 = ft.skinBase64;
+      if (sBuf && !sB64) {
+        try {
+          sB64 = arrayBufferToBase64(sBuf);
+        } catch {}
+      } else if (sB64 && !sBuf) {
+        try {
+          sBuf = base64ToArrayBuffer(sB64);
+        } catch {}
+      }
+
+      normalizedFishTypes.push({
+        id: ft.id,
+        name: ft.name || ft.fileName || 'Custom Fish',
+        sourceType: ft.sourceType,
+        url: ft.url,
+        assetUrl: ft.assetUrl,
+        fileName: ft.fileName,
+        fileBuffer: tBuf,
+        base64Data: tB64,
+        skinFileName: ft.skinFileName,
+        skinAssetUrl: ft.skinAssetUrl,
+        skinBuffer: sBuf,
+        skinBase64: sB64,
+        scale: typeof ft.scale === 'number' ? ft.scale : 1.0,
+        offsetY: typeof ft.offsetY === 'number' ? ft.offsetY : 0,
+        rotationY: typeof ft.rotationY === 'number' ? ft.rotationY : 0,
+        lastUpdated: ft.lastUpdated || now,
+      });
+
+      serverFishTypesPayload.push({
+        id: ft.id,
+        name: ft.name || ft.fileName || 'Custom Fish',
+        sourceType: ft.sourceType,
+        url: ft.url,
+        fileName: ft.fileName,
+        base64Data: tB64,
+        preserveExistingModel: ft.sourceType === 'file' && !tB64 && !!ft.assetUrl,
+        skinFileName: ft.skinFileName,
+        skinBase64: sB64,
+        preserveExistingSkin: !!ft.skinFileName && !sB64 && !!ft.skinAssetUrl,
+        scale: typeof ft.scale === 'number' ? ft.scale : 1.0,
+        offsetY: typeof ft.offsetY === 'number' ? ft.offsetY : 0,
+        rotationY: typeof ft.rotationY === 'number' ? ft.rotationY : 0,
+        lastUpdated: ft.lastUpdated || now,
+      });
+    }
+    if (normalizedFishTypes.length === 0) {
+      normalizedFishTypes = undefined;
+    }
+  }
+
   const modelRecord: CustomModelConfig = {
     ...config,
     fileBuffer,
     base64Data: base64,
     skinBuffer,
     skinBase64,
+    individualSkins: normalizedIndividualSkins,
+    individualModels: normalizedIndividualModels,
+    fishTypes: normalizedFishTypes,
     lastUpdated: now,
   };
 
@@ -176,6 +445,60 @@ export async function saveCustomModel(config: CustomModelConfig): Promise<void> 
 
   try {
     const meta = JSON.parse(localStorage.getItem('whale_cove_models_meta') || '{}');
+    let metaIndividualSkins: Record<number, any> | undefined;
+    if (normalizedIndividualSkins) {
+      metaIndividualSkins = {};
+      for (const [k, s] of Object.entries(normalizedIndividualSkins)) {
+        metaIndividualSkins[Number(k)] = {
+          slotIndex: s.slotIndex,
+          skinFileName: s.skinFileName,
+          skinAssetUrl: s.skinAssetUrl,
+          lastUpdated: s.lastUpdated,
+          skinBase64: s.skinBase64 && s.skinBase64.length < 250_000 ? s.skinBase64 : undefined,
+        };
+      }
+    }
+
+    let metaIndividualModels: Record<number, any> | undefined;
+    if (normalizedIndividualModels) {
+      metaIndividualModels = {};
+      for (const [k, m] of Object.entries(normalizedIndividualModels)) {
+        metaIndividualModels[Number(k)] = {
+          slotIndex: m.slotIndex,
+          sourceType: m.sourceType,
+          fishTypeId: m.fishTypeId,
+          url: m.url,
+          assetUrl: m.assetUrl,
+          fileName: m.fileName,
+          scale: m.scale,
+          offsetY: m.offsetY,
+          rotationY: m.rotationY,
+          lastUpdated: m.lastUpdated,
+          base64Data: m.base64Data && m.base64Data.length < 250_000 ? m.base64Data : undefined,
+        };
+      }
+    }
+
+    let metaFishTypes: any[] | undefined;
+    if (normalizedFishTypes) {
+      metaFishTypes = normalizedFishTypes.map((ft) => ({
+        id: ft.id,
+        name: ft.name,
+        sourceType: ft.sourceType,
+        url: ft.url,
+        assetUrl: ft.assetUrl,
+        fileName: ft.fileName,
+        skinFileName: ft.skinFileName,
+        skinAssetUrl: ft.skinAssetUrl,
+        scale: ft.scale,
+        offsetY: ft.offsetY,
+        rotationY: ft.rotationY || 0,
+        lastUpdated: ft.lastUpdated,
+        base64Data: ft.base64Data && ft.base64Data.length < 250_000 ? ft.base64Data : undefined,
+        skinBase64: ft.skinBase64 && ft.skinBase64.length < 250_000 ? ft.skinBase64 : undefined,
+      }));
+    }
+
     meta[config.target] = {
       target: config.target,
       sourceType: config.sourceType,
@@ -184,6 +507,9 @@ export async function saveCustomModel(config: CustomModelConfig): Promise<void> 
       fileName: config.fileName,
       skinFileName: config.skinFileName,
       skinAssetUrl: config.skinAssetUrl,
+      individualSkins: metaIndividualSkins,
+      individualModels: metaIndividualModels,
+      fishTypes: metaFishTypes,
       scale: config.scale,
       offsetY: config.offsetY,
       rotationY: config.rotationY || 0,
@@ -207,6 +533,9 @@ export async function saveCustomModel(config: CustomModelConfig): Promise<void> 
     skinFileName: config.skinFileName,
     skinBase64,
     preserveExistingSkin: !!config.skinFileName && !skinBase64 && !!config.skinAssetUrl,
+    individualSkins: serverIndividualSkinsPayload,
+    individualModels: serverIndividualModelsPayload,
+    fishTypes: serverFishTypesPayload,
     scale: config.scale,
     offsetY: config.offsetY,
     rotationY: config.rotationY || 0,
@@ -243,6 +572,38 @@ export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomMo
               item.skinBuffer = base64ToArrayBuffer(item.skinBase64);
             } catch {}
           }
+          if (item.individualSkins) {
+            for (const slot of Object.values(item.individualSkins)) {
+              if (slot && !slot.skinBuffer && slot.skinBase64) {
+                try {
+                  slot.skinBuffer = base64ToArrayBuffer(slot.skinBase64);
+                } catch {}
+              }
+            }
+          }
+          if (item.individualModels) {
+            for (const slot of Object.values(item.individualModels)) {
+              if (slot && !slot.fileBuffer && slot.base64Data) {
+                try {
+                  slot.fileBuffer = base64ToArrayBuffer(slot.base64Data);
+                } catch {}
+              }
+            }
+          }
+          if (item.fishTypes) {
+            for (const ft of item.fishTypes) {
+              if (ft && !ft.fileBuffer && ft.base64Data) {
+                try {
+                  ft.fileBuffer = base64ToArrayBuffer(ft.base64Data);
+                } catch {}
+              }
+              if (ft && !ft.skinBuffer && ft.skinBase64) {
+                try {
+                  ft.skinBuffer = base64ToArrayBuffer(ft.skinBase64);
+                } catch {}
+              }
+            }
+          }
           result[item.target] = item;
         });
         resolve();
@@ -270,6 +631,38 @@ export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomMo
             item.skinBuffer = base64ToArrayBuffer(item.skinBase64);
           } catch {}
         }
+        if (item.individualSkins) {
+          for (const slot of Object.values(item.individualSkins as Record<string, IndividualFishSkin>)) {
+            if (slot && !slot.skinBuffer && slot.skinBase64) {
+              try {
+                slot.skinBuffer = base64ToArrayBuffer(slot.skinBase64);
+              } catch {}
+            }
+          }
+        }
+        if (item.individualModels) {
+          for (const slot of Object.values(item.individualModels as Record<string, IndividualFishModel>)) {
+            if (slot && !slot.fileBuffer && slot.base64Data) {
+              try {
+                slot.fileBuffer = base64ToArrayBuffer(slot.base64Data);
+              } catch {}
+            }
+          }
+        }
+        if (item.fishTypes) {
+          for (const ft of item.fishTypes as FishTypeEntry[]) {
+            if (ft && !ft.fileBuffer && ft.base64Data) {
+              try {
+                ft.fileBuffer = base64ToArrayBuffer(ft.base64Data);
+              } catch {}
+            }
+            if (ft && !ft.skinBuffer && ft.skinBase64) {
+              try {
+                ft.skinBuffer = base64ToArrayBuffer(ft.skinBase64);
+              } catch {}
+            }
+          }
+        }
         result[t] = item;
       }
     });
@@ -289,6 +682,11 @@ export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomMo
         if (deletedAt > manifestUpdated) continue;
 
         const existing = result[t];
+        const existingHasIndividual = !!(
+          (existing?.individualSkins && Object.keys(existing.individualSkins).length > 0) ||
+          (existing?.individualModels && Object.keys(existing.individualModels).length > 0) ||
+          (existing?.fishTypes && existing.fishTypes.length > 0)
+        );
         const existingHasAsset =
           existing &&
           ((existing.sourceType === 'file' && (existing.fileBuffer || existing.base64Data || existing.assetUrl)) ||
@@ -296,9 +694,70 @@ export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomMo
             existing.skinBuffer ||
             existing.skinBase64 ||
             existing.skinAssetUrl ||
-            existing.skinFileName);
+            existing.skinFileName ||
+            existingHasIndividual);
 
         const existingUpdated = existing?.lastUpdated || 0;
+
+        let mappedIndividualSkins: Record<number, IndividualFishSkin> | undefined;
+        if (entry.individualSkins && Object.keys(entry.individualSkins).length > 0) {
+          mappedIndividualSkins = {};
+          for (const [slotKey, slotEntry] of Object.entries(entry.individualSkins)) {
+            const idx = Number(slotKey);
+            if (!Number.isFinite(idx) || !slotEntry?.skinFileName) continue;
+            mappedIndividualSkins[idx] = {
+              slotIndex: idx,
+              skinFileName: slotEntry.skinFileName,
+              skinAssetUrl: slotEntry.skinPath ? resolvePublicAssetUrl(slotEntry.skinPath) : undefined,
+              lastUpdated: slotEntry.lastUpdated || manifestUpdated,
+            };
+          }
+          if (Object.keys(mappedIndividualSkins).length === 0) {
+            mappedIndividualSkins = undefined;
+          }
+        }
+
+        let mappedIndividualModels: Record<number, IndividualFishModel> | undefined;
+        if (entry.individualModels && Object.keys(entry.individualModels).length > 0) {
+          mappedIndividualModels = {};
+          for (const [slotKey, slotEntry] of Object.entries(entry.individualModels)) {
+            const idx = Number(slotKey);
+            if (!Number.isFinite(idx) || !slotEntry) continue;
+            mappedIndividualModels[idx] = {
+              slotIndex: idx,
+              sourceType: slotEntry.sourceType,
+              fishTypeId: slotEntry.fishTypeId,
+              url: slotEntry.url,
+              fileName: slotEntry.fileName,
+              assetUrl: slotEntry.modelPath ? resolvePublicAssetUrl(slotEntry.modelPath) : undefined,
+              scale: typeof slotEntry.scale === 'number' ? slotEntry.scale : 1.0,
+              offsetY: typeof slotEntry.offsetY === 'number' ? slotEntry.offsetY : 0,
+              rotationY: typeof slotEntry.rotationY === 'number' ? slotEntry.rotationY : 0,
+              lastUpdated: slotEntry.lastUpdated || manifestUpdated,
+            };
+          }
+          if (Object.keys(mappedIndividualModels).length === 0) {
+            mappedIndividualModels = undefined;
+          }
+        }
+
+        let mappedFishTypes: FishTypeEntry[] | undefined;
+        if (entry.fishTypes && entry.fishTypes.length > 0) {
+          mappedFishTypes = entry.fishTypes.map((ft) => ({
+            id: ft.id,
+            name: ft.name,
+            sourceType: ft.sourceType || 'default',
+            url: ft.url,
+            fileName: ft.fileName,
+            assetUrl: ft.modelPath ? resolvePublicAssetUrl(ft.modelPath) : undefined,
+            skinFileName: ft.skinFileName,
+            skinAssetUrl: ft.skinPath ? resolvePublicAssetUrl(ft.skinPath) : undefined,
+            scale: typeof ft.scale === 'number' ? ft.scale : 1.0,
+            offsetY: typeof ft.offsetY === 'number' ? ft.offsetY : 0,
+            rotationY: typeof ft.rotationY === 'number' ? ft.rotationY : 0,
+            lastUpdated: ft.lastUpdated || manifestUpdated,
+          }));
+        }
 
         if (!existing || !existingHasAsset || manifestUpdated > existingUpdated) {
           result[t] = {
@@ -309,6 +768,9 @@ export async function getAllCustomModels(): Promise<Record<ModelTarget, CustomMo
             fileName: entry.fileName,
             skinFileName: entry.skinFileName,
             skinAssetUrl: entry.skinPath ? resolvePublicAssetUrl(entry.skinPath) : undefined,
+            individualSkins: mappedIndividualSkins,
+            individualModels: mappedIndividualModels,
+            fishTypes: mappedFishTypes,
             scale: typeof entry.scale === 'number' ? entry.scale : t === 'sandFloor' ? 10 : 1.0,
             offsetY: typeof entry.offsetY === 'number' ? entry.offsetY : 0,
             rotationY: typeof entry.rotationY === 'number' ? entry.rotationY : 0,
@@ -362,6 +824,41 @@ export interface ModelExportPreset {
         base64Data?: string;
         skinFileName?: string;
         skinBase64?: string;
+        individualSkins?: Record<
+          number,
+          {
+            slotIndex: number;
+            skinFileName: string;
+            skinBase64?: string;
+          }
+        >;
+        individualModels?: Record<
+          number,
+          {
+            slotIndex: number;
+            sourceType: 'url' | 'file' | 'type' | 'default';
+            fishTypeId?: string;
+            url?: string;
+            fileName?: string;
+            base64Data?: string;
+            scale?: number;
+            offsetY?: number;
+            rotationY?: number;
+          }
+        >;
+        fishTypes?: Array<{
+          id: string;
+          name: string;
+          sourceType: 'default' | 'url' | 'file';
+          url?: string;
+          fileName?: string;
+          base64Data?: string;
+          skinFileName?: string;
+          skinBase64?: string;
+          scale: number;
+          offsetY: number;
+          rotationY?: number;
+        }>;
         scale: number;
         offsetY: number;
         rotationY?: number;
@@ -378,13 +875,66 @@ export function exportConfigToJSON(models: Record<ModelTarget, CustomModelConfig
 
   (Object.keys(models) as ModelTarget[]).forEach((key) => {
     const m = models[key];
-    if (m && (m.sourceType !== 'default' || m.skinBase64 || m.skinFileName)) {
+    const hasIndividual = !!(
+      (m?.individualSkins && Object.keys(m.individualSkins).length > 0) ||
+      (m?.individualModels && Object.keys(m.individualModels).length > 0) ||
+      (m?.fishTypes && m.fishTypes.length > 0)
+    );
+    if (m && (m.sourceType !== 'default' || m.skinBase64 || m.skinFileName || hasIndividual)) {
+      let exportedIndividual: Record<number, { slotIndex: number; skinFileName: string; skinBase64?: string }> | undefined;
+      if (m.individualSkins && Object.keys(m.individualSkins).length > 0) {
+        exportedIndividual = {};
+        for (const [k, slot] of Object.entries(m.individualSkins)) {
+          if (slot && slot.skinFileName) {
+            exportedIndividual[Number(k)] = {
+              slotIndex: slot.slotIndex,
+              skinFileName: slot.skinFileName,
+              skinBase64: slot.skinBase64,
+            };
+          }
+        }
+      }
+      let exportedModels: NonNullable<ModelExportPreset['models'][ModelTarget]>['individualModels'];
+      if (m.individualModels && Object.keys(m.individualModels).length > 0) {
+        exportedModels = {};
+        for (const [k, slot] of Object.entries(m.individualModels)) {
+          if (slot) {
+            exportedModels[Number(k)] = {
+              slotIndex: slot.slotIndex,
+              sourceType: slot.sourceType,
+              fishTypeId: slot.fishTypeId,
+              url: slot.url,
+              fileName: slot.fileName,
+              base64Data: slot.base64Data,
+              scale: slot.scale,
+              offsetY: slot.offsetY,
+              rotationY: slot.rotationY,
+            };
+          }
+        }
+      }
+      const exportedFishTypes = m.fishTypes?.map((ft) => ({
+        id: ft.id,
+        name: ft.name,
+        sourceType: ft.sourceType,
+        url: ft.url,
+        fileName: ft.fileName,
+        base64Data: ft.base64Data,
+        skinFileName: ft.skinFileName,
+        skinBase64: ft.skinBase64,
+        scale: ft.scale,
+        offsetY: ft.offsetY,
+        rotationY: ft.rotationY || 0,
+      }));
       exportData.models[key] = {
         url: m.url,
         fileName: m.fileName,
         base64Data: m.base64Data,
         skinFileName: m.skinFileName,
         skinBase64: m.skinBase64,
+        individualSkins: exportedIndividual,
+        individualModels: exportedModels,
+        fishTypes: exportedFishTypes,
         scale: m.scale,
         offsetY: m.offsetY,
         rotationY: m.rotationY || 0,

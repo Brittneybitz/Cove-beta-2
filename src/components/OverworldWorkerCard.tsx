@@ -73,7 +73,7 @@ export const OverworldWorkerCard: React.FC<OverworldWorkerCardProps> = ({
   return (
     <div
       style={stylePos}
-      className="pointer-events-auto fixed z-40 w-80 bg-slate-950/95 border border-sky-400/60 rounded-2xl p-3.5 shadow-2xl backdrop-blur-xl text-white animate-in zoom-in-95 duration-150 select-none"
+      className="pointer-events-auto fixed z-40 w-80 bg-[#14171e]/95 border border-[#0e86ff]/60 rounded-xl p-3.5 shadow-2xl text-white animate-in zoom-in-95 duration-150 select-none"
     >
       {/* Top Header */}
       <div className="flex items-start justify-between border-b border-slate-800 pb-2.5">

@@ -60,28 +60,43 @@ export function createNameplate(text: string, subtext: string = ''): THREE.Sprit
   canvas.height = 140;
   const ctx = canvas.getContext('2d')!;
 
-  // Background badge
-  ctx.fillStyle = 'rgba(7, 24, 46, 0.88)';
-  ctx.roundRect ? ctx.roundRect(16, 16, 480, 108, 20) : ctx.fillRect(16, 16, 480, 108);
-  ctx.fill();
+  // Unreal Engine Dark Slate Panel
+  ctx.fillStyle = 'rgba(13, 16, 22, 0.92)';
+  if (ctx.roundRect) {
+    ctx.beginPath();
+    ctx.roundRect(16, 18, 480, 104, 10);
+    ctx.fill();
+  } else {
+    ctx.fillRect(16, 18, 480, 104);
+  }
 
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 4;
-  ctx.roundRect ? ctx.roundRect(16, 16, 480, 108, 20) : ctx.strokeRect(16, 16, 480, 108);
-  ctx.stroke();
+  // Hairline graphite outer border
+  ctx.strokeStyle = 'rgba(64, 78, 99, 0.95)';
+  ctx.lineWidth = 3;
+  if (ctx.roundRect) {
+    ctx.beginPath();
+    ctx.roundRect(16, 18, 480, 104, 10);
+    ctx.stroke();
+  } else {
+    ctx.strokeRect(16, 18, 480, 104);
+  }
 
-  // Name
-  ctx.font = 'bold 44px system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = '#38bdf8';
+  // Crisp Unreal Blue top accent bar inside label
+  ctx.fillStyle = '#0e86ff';
+  ctx.fillRect(28, 22, 456, 4);
+
+  // Actor Name
+  ctx.font = '700 40px "Chakra Petch", system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#f1f5f9';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, subtext ? 52 : 70);
+  ctx.fillText(text, 256, subtext ? 56 : 72);
 
-  // Subtext / Badge
+  // Actor Class / Role Subtext
   if (subtext) {
-    ctx.font = 'bold 24px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(subtext, 256, 92);
+    ctx.font = '600 22px "JetBrains Mono", system-ui, -apple-system, monospace';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(subtext, 256, 95);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -1307,6 +1322,384 @@ export function createTurtleRig(
       const f = time * 3.0 * speedMultiplier;
       leftFlipper.rotation.z = Math.sin(f) * 0.4;
       rightFlipper.rotation.z = -Math.sin(f) * 0.4;
+    },
+  };
+}
+
+export type ExplorerBattleCue = 'none' | 'summon' | 'command' | 'cheer';
+
+export interface ExplorerDiverRig {
+  root: THREE.Group;
+  updatePose: (
+    walkPhase: number,
+    moveIntensity: number,
+    isSprinting: boolean,
+    isGrounded: boolean,
+    velY: number,
+    time: number,
+    isSwimming?: boolean,
+    battleCue?: ExplorerBattleCue
+  ) => void;
+}
+
+// Articulated Third-Person Seabed Explorer Character (Feet rest at local y = 0, full swim + walk rig)
+export function createExplorerDiverRig(
+  customSkinTexture?: THREE.Texture | null,
+  transform?: { scale?: number; offsetY?: number; rotationY?: number }
+): ExplorerDiverRig {
+  const root = new THREE.Group();
+  root.userData = { isPlayerExplorer: true };
+
+  const bodyGroup = new THREE.Group();
+  const s = THREE.MathUtils.clamp(transform?.scale || 1.0, 0.2, 6.0);
+  bodyGroup.scale.setScalar(s);
+  bodyGroup.position.y = transform?.offsetY || 0;
+  if (transform?.rotationY) {
+    bodyGroup.rotation.y = (transform.rotationY * Math.PI) / 180;
+  }
+  root.add(bodyGroup);
+
+  // Full-body swim pivot centered at waist (y = 0.92) so swimmer tilts horizontally in water
+  const swimPivot = new THREE.Group();
+  swimPivot.position.set(0, 0.92, 0);
+  bodyGroup.add(swimPivot);
+
+  const suitMat = new THREE.MeshStandardMaterial({
+    color: customSkinTexture ? 0xffffff : 0x1e293b,
+    map: customSkinTexture || null,
+    roughness: 0.42,
+    metalness: customSkinTexture ? 0.12 : 0.28,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0x0e86ff,
+    emissive: 0x063970,
+    emissiveIntensity: 0.35,
+    roughness: 0.3,
+    metalness: 0.45,
+  });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+  });
+  const visorMat = new THREE.MeshStandardMaterial({
+    color: 0x0c4a6e,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.35,
+    roughness: 0.08,
+    metalness: 0.85,
+  });
+  const bootMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    roughness: 0.4,
+    metalness: 0.3,
+  });
+
+  // Upper body rig (relative to swimPivot y = 0.92 -> world hip y = 0.88)
+  const torsoPivot = new THREE.Group();
+  torsoPivot.position.set(0, -0.04, 0);
+  swimPivot.add(torsoPivot);
+
+  // Pelvis / Belt
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.2, 0.34), trimMat);
+  pelvis.position.set(0, 0.08, 0);
+  torsoPivot.add(pelvis);
+
+  // Chest Torso
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 0.36), suitMat);
+  chest.position.set(0, 0.42, 0);
+  torsoPivot.add(chest);
+
+  // Glowing chest light bar
+  const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.05), glowMat);
+  chestCore.position.set(0, 0.48, 0.19);
+  torsoPivot.add(chestCore);
+
+  // Dive Oxygen Tank & Thruster Pack on back (-Z)
+  const tankGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.5, 10);
+  const leftTank = new THREE.Mesh(tankGeo, trimMat);
+  leftTank.position.set(-0.13, 0.44, -0.24);
+  torsoPivot.add(leftTank);
+
+  const rightTank = new THREE.Mesh(tankGeo, trimMat);
+  rightTank.position.set(0.13, 0.44, -0.24);
+  torsoPivot.add(rightTank);
+
+  const tankCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.16), bootMat);
+  tankCap.position.set(0, 0.72, -0.24);
+  torsoPivot.add(tankCap);
+
+  // Head & Diving Helmet
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.82, 0);
+  torsoPivot.add(headGroup);
+
+  const neckCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.1, 12), trimMat);
+  neckCollar.position.set(0, -0.05, 0);
+  headGroup.add(neckCollar);
+
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 14), suitMat);
+  helmet.position.set(0, 0.16, 0);
+  headGroup.add(helmet);
+
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), visorMat);
+  visor.scale.set(0.95, 0.75, 0.7);
+  visor.position.set(0, 0.17, 0.13);
+  headGroup.add(visor);
+
+  const headlamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.08), glowMat);
+  headlamp.position.set(0, 0.39, 0.16);
+  headGroup.add(headlamp);
+
+  // Articulated Arms (Shoulder -> Upper Arm -> Elbow -> Forearm + Glove)
+  const createArm = (side: -1 | 1) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.42, 0.64, 0);
+    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.18), suitMat);
+    upperArm.position.set(0, -0.14, 0);
+    shoulder.add(upperArm);
+
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.28, 0);
+    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.16), suitMat);
+    forearm.position.set(0, -0.13, 0);
+    elbow.add(forearm);
+    const glove = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.14, 0.2), trimMat);
+    glove.position.set(0, -0.24, 0.02);
+    elbow.add(glove);
+
+    shoulder.add(elbow);
+    torsoPivot.add(shoulder);
+    return { shoulder, elbow };
+  };
+  const leftArm = createArm(-1);
+  const rightArm = createArm(1);
+
+  // Articulated Legs (Hip -> Thigh -> Knee -> Shin + Boot/Swim Fin; sole rests at local y = 0 when upright)
+  const createLeg = (side: -1 | 1) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.17, -0.04, 0); // 0.92 - 0.04 = 0.88 above floor
+    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.22), suitMat);
+    thigh.position.set(0, -0.21, 0);
+    hip.add(thigh);
+
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.42, 0);
+    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.32, 0.19), suitMat);
+    shin.position.set(0, -0.16, 0);
+    knee.add(shin);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.38), bootMat);
+    boot.position.set(0, -0.38, 0.08);
+    knee.add(boot);
+
+    hip.add(knee);
+    swimPivot.add(hip);
+    return { hip, knee };
+  };
+  const leftLeg = createLeg(-1);
+  const rightLeg = createLeg(1);
+
+  // Tag all child meshes as explorer so click raycasts pass through cleanly
+  root.traverse((obj) => {
+    obj.userData.isPlayerExplorer = true;
+    if ((obj as THREE.Mesh).isMesh) {
+      obj.castShadow = true;
+    }
+  });
+
+  let swimBlend = 0;
+  let swimPhase = 0;
+  let prevTime = -1;
+
+  return {
+    root,
+    updatePose: (
+      walkPhase,
+      moveIntensity,
+      isSprinting,
+      isGrounded,
+      velY,
+      time,
+      isSwimming = false,
+      battleCue: ExplorerBattleCue = 'none'
+    ) => {
+      const dt = prevTime < 0 ? 0.016 : THREE.MathUtils.clamp(time - prevTime, 0.0001, 0.05);
+      prevTime = time;
+
+      if (battleCue !== 'none') {
+        swimBlend = THREE.MathUtils.lerp(swimBlend, 0, Math.min(1, dt * 10));
+        swimPivot.rotation.x = THREE.MathUtils.lerp(swimPivot.rotation.x, 0, Math.min(1, dt * 10));
+        swimPivot.rotation.z = THREE.MathUtils.lerp(swimPivot.rotation.z, 0, Math.min(1, dt * 10));
+        headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, -0.05, Math.min(1, dt * 10));
+
+        const pulse = Math.sin(time * 5.2);
+        const treadKick = Math.sin(time * 4.2);
+
+        if (battleCue === 'summon') {
+          // Dramatic heroic summon stance: right arm thrust forward pointing to summon whale
+          swimPivot.position.y = 0.92 + Math.sin(time * 3.2) * 0.05;
+          torsoPivot.rotation.x = THREE.MathUtils.lerp(torsoPivot.rotation.x, 0.16, 0.2);
+          torsoPivot.position.y = -0.04;
+          rightArm.shoulder.rotation.x = THREE.MathUtils.lerp(rightArm.shoulder.rotation.x, -1.62 + pulse * 0.08, 0.28);
+          rightArm.shoulder.rotation.z = THREE.MathUtils.lerp(rightArm.shoulder.rotation.z, 0.12, 0.25);
+          rightArm.elbow.rotation.x = THREE.MathUtils.lerp(rightArm.elbow.rotation.x, -0.1, 0.25);
+          leftArm.shoulder.rotation.x = THREE.MathUtils.lerp(leftArm.shoulder.rotation.x, 0.42, 0.25);
+          leftArm.shoulder.rotation.z = THREE.MathUtils.lerp(leftArm.shoulder.rotation.z, -0.38, 0.25);
+          leftArm.elbow.rotation.x = THREE.MathUtils.lerp(leftArm.elbow.rotation.x, -0.55, 0.25);
+          leftLeg.hip.rotation.x = THREE.MathUtils.lerp(leftLeg.hip.rotation.x, -0.22 + treadKick * 0.12, 0.2);
+          rightLeg.hip.rotation.x = THREE.MathUtils.lerp(rightLeg.hip.rotation.x, 0.24 - treadKick * 0.12, 0.2);
+          leftLeg.knee.rotation.x = THREE.MathUtils.lerp(leftLeg.knee.rotation.x, 0.32, 0.2);
+          rightLeg.knee.rotation.x = THREE.MathUtils.lerp(rightLeg.knee.rotation.x, 0.22, 0.2);
+        } else if (battleCue === 'cheer') {
+          // Joyful victory celebration with both arms raised high
+          swimPivot.position.y = 0.92 + Math.abs(Math.sin(time * 6.5)) * 0.2;
+          torsoPivot.rotation.x = THREE.MathUtils.lerp(torsoPivot.rotation.x, -0.08, 0.2);
+          torsoPivot.position.y = -0.04;
+          leftArm.shoulder.rotation.x = THREE.MathUtils.lerp(leftArm.shoulder.rotation.x, -2.35 + Math.sin(time * 9) * 0.2, 0.25);
+          rightArm.shoulder.rotation.x = THREE.MathUtils.lerp(rightArm.shoulder.rotation.x, -2.35 - Math.sin(time * 9) * 0.2, 0.25);
+          leftArm.shoulder.rotation.z = THREE.MathUtils.lerp(leftArm.shoulder.rotation.z, -0.42, 0.25);
+          rightArm.shoulder.rotation.z = THREE.MathUtils.lerp(rightArm.shoulder.rotation.z, 0.42, 0.25);
+          leftArm.elbow.rotation.x = THREE.MathUtils.lerp(leftArm.elbow.rotation.x, -0.2, 0.25);
+          rightArm.elbow.rotation.x = THREE.MathUtils.lerp(rightArm.elbow.rotation.x, -0.2, 0.25);
+          leftLeg.hip.rotation.x = Math.sin(time * 6.5) * 0.18;
+          rightLeg.hip.rotation.x = -Math.sin(time * 6.5) * 0.18;
+          leftLeg.knee.rotation.x = 0.2;
+          rightLeg.knee.rotation.x = 0.2;
+        } else {
+          // Battle command ready stance hovering underwater
+          swimPivot.position.y = 0.92 + Math.sin(time * 2.5) * 0.06;
+          torsoPivot.rotation.x = THREE.MathUtils.lerp(torsoPivot.rotation.x, 0.08, 0.2);
+          torsoPivot.position.y = -0.04;
+          leftArm.shoulder.rotation.x = THREE.MathUtils.lerp(leftArm.shoulder.rotation.x, -0.35 + pulse * 0.05, 0.2);
+          rightArm.shoulder.rotation.x = THREE.MathUtils.lerp(rightArm.shoulder.rotation.x, -0.65 - pulse * 0.05, 0.2);
+          leftArm.shoulder.rotation.z = THREE.MathUtils.lerp(leftArm.shoulder.rotation.z, -0.22, 0.2);
+          rightArm.shoulder.rotation.z = THREE.MathUtils.lerp(rightArm.shoulder.rotation.z, 0.22, 0.2);
+          leftArm.elbow.rotation.x = THREE.MathUtils.lerp(leftArm.elbow.rotation.x, -0.55, 0.2);
+          rightArm.elbow.rotation.x = THREE.MathUtils.lerp(rightArm.elbow.rotation.x, -0.55, 0.2);
+          leftLeg.hip.rotation.x = THREE.MathUtils.lerp(leftLeg.hip.rotation.x, treadKick * 0.18, 0.2);
+          rightLeg.hip.rotation.x = THREE.MathUtils.lerp(rightLeg.hip.rotation.x, -treadKick * 0.18, 0.2);
+          leftLeg.knee.rotation.x = THREE.MathUtils.lerp(leftLeg.knee.rotation.x, Math.max(0, -treadKick) * 0.28, 0.2);
+          rightLeg.knee.rotation.x = THREE.MathUtils.lerp(rightLeg.knee.rotation.x, Math.max(0, treadKick) * 0.28, 0.2);
+        }
+        return;
+      }
+
+      const targetSwim = isSwimming ? 1 : 0;
+      swimBlend = THREE.MathUtils.lerp(swimBlend, targetSwim, Math.min(1, dt * 7.5));
+
+      if (isSwimming || swimBlend > 0.04) {
+        const swimCadence = isSprinting ? 10.5 : moveIntensity > 0.05 ? 7.2 : 3.2;
+        swimPhase += dt * swimCadence;
+      }
+
+      if (isSwimming) {
+        // Streamlined Prone Underwater Swimming Rig Animation
+        const divePitch = THREE.MathUtils.clamp(-velY * 0.048, -0.42, 0.42);
+        const targetBodyPitch = (moveIntensity > 0.08 ? 1.28 : 0.85) + divePitch;
+        swimPivot.rotation.x = THREE.MathUtils.lerp(swimPivot.rotation.x, targetBodyPitch * swimBlend, Math.min(1, dt * 8));
+        swimPivot.rotation.z = THREE.MathUtils.lerp(
+          swimPivot.rotation.z,
+          Math.sin(swimPhase * 0.5) * (0.06 + moveIntensity * 0.1),
+          Math.min(1, dt * 8)
+        );
+        swimPivot.position.y = 0.92 + Math.sin(time * 2.4) * 0.08;
+
+        // Look forward through diving visor while body is horizontal
+        headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, -0.78 * swimBlend, Math.min(1, dt * 9));
+        torsoPivot.rotation.x = THREE.MathUtils.lerp(torsoPivot.rotation.x, 0.08 * Math.sin(swimPhase * 0.5), 0.15);
+        torsoPivot.position.y = -0.04;
+
+        // Smooth Flutter Kick (Hips + delayed Knees)
+        const kickAmp = moveIntensity > 0.05 ? (isSprinting ? 0.52 : 0.38) : 0.2;
+        const leftKick = Math.sin(swimPhase);
+        const rightKick = Math.sin(swimPhase + Math.PI);
+        leftLeg.hip.rotation.x = THREE.MathUtils.lerp(leftLeg.hip.rotation.x, leftKick * kickAmp, 0.25);
+        rightLeg.hip.rotation.x = THREE.MathUtils.lerp(rightLeg.hip.rotation.x, rightKick * kickAmp, 0.25);
+        leftLeg.knee.rotation.x = THREE.MathUtils.lerp(leftLeg.knee.rotation.x, Math.max(0, Math.sin(swimPhase - 0.8)) * kickAmp * 0.95, 0.25);
+        rightLeg.knee.rotation.x = THREE.MathUtils.lerp(rightLeg.knee.rotation.x, Math.max(0, Math.sin(swimPhase + Math.PI - 0.8)) * kickAmp * 0.95, 0.25);
+
+        // Smooth Breaststroke / Freestyle Arm Strokes
+        if (moveIntensity > 0.05) {
+          const strokeL = swimPhase * 0.65;
+          const strokeR = strokeL + Math.PI;
+          leftArm.shoulder.rotation.x = THREE.MathUtils.lerp(leftArm.shoulder.rotation.x, -1.35 + Math.cos(strokeL) * 0.65, 0.22);
+          rightArm.shoulder.rotation.x = THREE.MathUtils.lerp(rightArm.shoulder.rotation.x, -1.35 + Math.cos(strokeR) * 0.65, 0.22);
+          leftArm.shoulder.rotation.z = THREE.MathUtils.lerp(leftArm.shoulder.rotation.z, -0.35 - Math.sin(strokeL) * 0.28, 0.22);
+          rightArm.shoulder.rotation.z = THREE.MathUtils.lerp(rightArm.shoulder.rotation.z, 0.35 + Math.sin(strokeR) * 0.28, 0.22);
+          leftArm.elbow.rotation.x = THREE.MathUtils.lerp(leftArm.elbow.rotation.x, -0.45 - Math.max(0, -Math.sin(strokeL)) * 0.5, 0.22);
+          rightArm.elbow.rotation.x = THREE.MathUtils.lerp(rightArm.elbow.rotation.x, -0.45 - Math.max(0, -Math.sin(strokeR)) * 0.5, 0.22);
+        } else {
+          // Gentle underwater treading sweep
+          const tread = Math.sin(time * 2.4);
+          leftArm.shoulder.rotation.x = THREE.MathUtils.lerp(leftArm.shoulder.rotation.x, -0.55 + tread * 0.25, 0.15);
+          rightArm.shoulder.rotation.x = THREE.MathUtils.lerp(rightArm.shoulder.rotation.x, -0.55 - tread * 0.25, 0.15);
+          leftArm.shoulder.rotation.z = THREE.MathUtils.lerp(leftArm.shoulder.rotation.z, -0.55 - Math.cos(time * 2.4) * 0.22, 0.15);
+          rightArm.shoulder.rotation.z = THREE.MathUtils.lerp(rightArm.shoulder.rotation.z, 0.55 + Math.cos(time * 2.4) * 0.22, 0.15);
+          leftArm.elbow.rotation.x = THREE.MathUtils.lerp(leftArm.elbow.rotation.x, -0.45, 0.15);
+          rightArm.elbow.rotation.x = THREE.MathUtils.lerp(rightArm.elbow.rotation.x, -0.45, 0.15);
+        }
+        return;
+      }
+
+      // Return smoothly back to upright Walk / Jump / Idle orientation
+      swimPivot.rotation.x = THREE.MathUtils.lerp(swimPivot.rotation.x, 0, Math.min(1, dt * 10));
+      swimPivot.rotation.z = THREE.MathUtils.lerp(swimPivot.rotation.z, 0, Math.min(1, dt * 10));
+      swimPivot.position.y = THREE.MathUtils.lerp(swimPivot.position.y, 0.92, Math.min(1, dt * 10));
+      headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, 0, Math.min(1, dt * 10));
+
+      if (!isGrounded) {
+        // Airborne jump pose
+        const jumpDir = THREE.MathUtils.clamp(velY * 0.08, -0.55, 0.55);
+        leftLeg.hip.rotation.x = -0.35 + jumpDir * 0.4;
+        rightLeg.hip.rotation.x = 0.45 - jumpDir * 0.4;
+        leftLeg.knee.rotation.x = 0.25;
+        rightLeg.knee.rotation.x = 0.35;
+        leftArm.shoulder.rotation.x = -0.75;
+        rightArm.shoulder.rotation.x = -0.65;
+        leftArm.shoulder.rotation.z = -0.28;
+        rightArm.shoulder.rotation.z = 0.28;
+        leftArm.elbow.rotation.x = -0.3;
+        rightArm.elbow.rotation.x = -0.3;
+        torsoPivot.rotation.x = 0.14;
+        torsoPivot.position.y = -0.04;
+      } else if (moveIntensity > 0.05) {
+        const legSwing = isSprinting ? 0.88 : 0.58;
+        const armSwing = isSprinting ? 0.82 : 0.48;
+        const stride = Math.sin(walkPhase);
+        leftLeg.hip.rotation.x = stride * legSwing * moveIntensity;
+        rightLeg.hip.rotation.x = -stride * legSwing * moveIntensity;
+        leftLeg.knee.rotation.x = Math.max(0, -stride) * (isSprinting ? 0.55 : 0.32) * moveIntensity;
+        rightLeg.knee.rotation.x = Math.max(0, stride) * (isSprinting ? 0.55 : 0.32) * moveIntensity;
+        leftArm.shoulder.rotation.x = -stride * armSwing * moveIntensity;
+        rightArm.shoulder.rotation.x = stride * armSwing * moveIntensity;
+        leftArm.shoulder.rotation.z = -0.08;
+        rightArm.shoulder.rotation.z = 0.08;
+        leftArm.elbow.rotation.x = -0.25 - Math.max(0, stride) * 0.25;
+        rightArm.elbow.rotation.x = -0.25 - Math.max(0, -stride) * 0.25;
+        // Subtle forward lean and bounce while walking/running
+        torsoPivot.rotation.x = THREE.MathUtils.lerp(
+          torsoPivot.rotation.x,
+          (isSprinting ? 0.22 : 0.09) * moveIntensity,
+          0.2
+        );
+        torsoPivot.position.y = -0.04 + Math.abs(Math.cos(walkPhase)) * (isSprinting ? 0.08 : 0.04);
+      } else {
+        // Calm idle breathing stance
+        const idle = Math.sin(time * 2.2);
+        leftLeg.hip.rotation.x = THREE.MathUtils.lerp(leftLeg.hip.rotation.x, 0, 0.2);
+        rightLeg.hip.rotation.x = THREE.MathUtils.lerp(rightLeg.hip.rotation.x, 0, 0.2);
+        leftLeg.knee.rotation.x = THREE.MathUtils.lerp(leftLeg.knee.rotation.x, 0, 0.2);
+        rightLeg.knee.rotation.x = THREE.MathUtils.lerp(rightLeg.knee.rotation.x, 0, 0.2);
+        leftArm.shoulder.rotation.x = THREE.MathUtils.lerp(leftArm.shoulder.rotation.x, idle * 0.04, 0.15);
+        rightArm.shoulder.rotation.x = THREE.MathUtils.lerp(rightArm.shoulder.rotation.x, -idle * 0.04, 0.15);
+        leftArm.shoulder.rotation.z = THREE.MathUtils.lerp(leftArm.shoulder.rotation.z, -0.06 - idle * 0.015, 0.15);
+        rightArm.shoulder.rotation.z = THREE.MathUtils.lerp(rightArm.shoulder.rotation.z, 0.06 + idle * 0.015, 0.15);
+        leftArm.elbow.rotation.x = THREE.MathUtils.lerp(leftArm.elbow.rotation.x, -0.1, 0.15);
+        rightArm.elbow.rotation.x = THREE.MathUtils.lerp(rightArm.elbow.rotation.x, -0.1, 0.15);
+        torsoPivot.rotation.x = THREE.MathUtils.lerp(torsoPivot.rotation.x, 0, 0.15);
+        torsoPivot.position.y = -0.04 + idle * 0.015;
+      }
     },
   };
 }

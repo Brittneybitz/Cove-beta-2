@@ -1,12 +1,26 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { resolvePublicAssetUrl } from '../services/projectAssetsClient';
 import { soundManager } from '../audio/soundManager';
+import { GraphicsQualityPreset } from '../types/game';
+import { Play, Sliders, Sparkles } from 'lucide-react';
 
 interface TitleScreenProps {
   onStart: () => void;
+  graphicsQuality?: GraphicsQualityPreset;
+  onChangeGraphicsQuality?: (preset: GraphicsQualityPreset) => void;
 }
 
-export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
+const QUALITY_OPTIONS: { id: GraphicsQualityPreset; label: string; desc: string }[] = [
+  { id: 'cinematic', label: 'Cinematic', desc: 'Bloom + Filmic Color Grade + Shadows' },
+  { id: 'high', label: 'High', desc: 'Fast 60 FPS + Crisp PBR & Shadows' },
+  { id: 'performance', label: 'Performance', desc: 'Max FPS / Low Overhead' },
+];
+
+export const TitleScreen: React.FC<TitleScreenProps> = ({
+  onStart,
+  graphicsQuality = 'high',
+  onChangeGraphicsQuality,
+}) => {
   const [isLeaving, setIsLeaving] = useState(false);
   const [imgError, setImgError] = useState(false);
   const startTimerRef = useRef<number | null>(null);
@@ -50,33 +64,67 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
       role="dialog"
       aria-modal="true"
       aria-label="Whale Cove Title Screen"
-      className={`fixed inset-0 z-[60] flex flex-col items-center justify-center px-6 py-8 select-none transition-all duration-500 ease-out ${
+      className={`fixed inset-0 z-[60] flex flex-col justify-between px-4 sm:px-8 py-4 sm:py-6 select-none transition-all duration-500 ease-out bg-[#0b0d11] text-slate-100 ${
         isLeaving ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'
       }`}
-      style={{
-        background:
-          'radial-gradient(circle at 50% 42%, rgba(16, 40, 74, 0.94) 0%, rgba(6, 17, 36, 0.97) 52%, rgba(2, 7, 17, 0.99) 100%)',
-        fontFamily: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
-      }}
     >
-      {/* Subtle oceanic depth vignette & ambient bronze halo behind medallion */}
+      {/* Subtle UE5 Viewport Technical Grid + Ambient Oceanic Backlight */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-25"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(42, 49, 61, 0.45) 1px, transparent 1px), linear-gradient(to bottom, rgba(42, 49, 61, 0.45) 1px, transparent 1px)',
+          backgroundSize: '48px 48px',
+        }}
+      />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 40%, rgba(212, 175, 106, 0.14) 0%, rgba(56, 130, 185, 0.08) 28%, transparent 64%)',
+            'radial-gradient(circle at 50% 44%, rgba(14, 134, 255, 0.16) 0%, rgba(212, 175, 106, 0.08) 28%, rgba(11, 13, 17, 0.94) 68%)',
         }}
       />
 
-      <div className="relative z-10 flex flex-col items-center text-center max-w-xl w-full">
+      {/* Corner Viewport Reticle Brackets */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-4 sm:inset-6 border border-[#2a313d]/60 rounded-lg">
+        <span className="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-[#0e86ff]/80 rounded-tl" />
+        <span className="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-[#0e86ff]/80 rounded-tr" />
+        <span className="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-[#0e86ff]/80 rounded-bl" />
+        <span className="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-[#0e86ff]/80 rounded-br" />
+      </div>
+
+      {/* Top UE5 Project Header Bar */}
+      <header className="relative z-10 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#15181e]/95 border border-[#2a313d] max-w-4xl w-full mx-auto">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-2.5 h-2.5 rounded-sm bg-[#0e86ff] shrink-0" />
+          <span className="font-ue-display text-xs sm:text-sm font-bold tracking-[0.14em] uppercase text-slate-100 truncate">
+            Whale Cove
+          </span>
+          <span className="hidden sm:inline text-slate-600">|</span>
+          <span className="hidden sm:inline font-ue-mono text-[11px] text-slate-400">
+            REAL-TIME 3D OCEAN SANCTUARY
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 font-ue-mono text-[10px] sm:text-[11px] text-slate-300 shrink-0">
+          <span className="text-slate-400">Creator:</span>
+          <span className="px-2 py-0.5 rounded bg-[#1c2028] border border-[#2a313d] text-amber-300 font-semibold">
+            brittneybitz
+          </span>
+        </div>
+      </header>
+
+      {/* Center Project Emblem & Launch Panel */}
+      <main className="relative z-10 flex flex-col items-center text-center max-w-xl w-full mx-auto my-auto py-2">
         {/* Official Whale Cove Nautical Crest Medallion */}
-        <div className="title-emblem-reveal relative mb-6 sm:mb-7">
+        <div className="title-emblem-reveal relative mb-4 sm:mb-6">
           <div
-            className="w-52 h-52 sm:w-64 sm:h-64 md:w-72 md:h-72 lg:w-80 lg:h-80 rounded-full overflow-hidden relative ring-1 ring-amber-200/35"
+            className="w-44 h-44 sm:w-56 sm:h-56 md:w-64 md:h-64 rounded-full overflow-hidden relative border-2 border-amber-300/45"
             style={{
               boxShadow:
-                '0 28px 80px rgba(0, 0, 0, 0.78), 0 0 48px rgba(212, 175, 106, 0.16)',
+                '0 24px 72px rgba(0, 0, 0, 0.85), 0 0 42px rgba(14, 134, 255, 0.18)',
             }}
           >
             {!imgError ? (
@@ -89,11 +137,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
                 className="w-full h-full object-cover scale-[1.07] block"
               />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center bg-slate-900 text-amber-200 border border-amber-400/40 rounded-full p-6">
-                <span
-                  className="text-2xl sm:text-3xl font-bold tracking-[0.18em] uppercase"
-                  style={{ fontFamily: "'Cinzel', Georgia, serif" }}
-                >
+              <div className="w-full h-full flex flex-col items-center justify-center bg-[#15181e] text-amber-200 border border-amber-400/40 rounded-full p-6">
+                <span className="font-ue-display text-2xl sm:text-3xl font-bold tracking-[0.16em] uppercase">
                   Whale Cove
                 </span>
               </div>
@@ -101,44 +146,84 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
           </div>
         </div>
 
-        {/* Subtitle & Creator Attribution */}
-        <div className="title-fade-up-1 space-y-2 mb-6 sm:mb-8">
+        {/* Title & Creator Attribution */}
+        <div className="title-fade-up-1 space-y-1.5 mb-3 sm:mb-4">
           <h1
-            className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-[0.14em] text-amber-100 uppercase"
-            style={{
-              fontFamily: "'Cinzel', Georgia, serif",
-              textWrap: 'balance',
-              textShadow: '0 2px 18px rgba(0, 0, 0, 0.65)',
-            }}
+            className="font-ue-display text-3xl sm:text-4xl md:text-5xl font-bold tracking-[0.12em] text-slate-50 uppercase"
+            style={{ textWrap: 'balance' }}
           >
             Whale Cove
           </h1>
 
-          <p className="text-sm sm:text-base text-slate-300 font-normal tracking-wide">
+          <p className="text-xs sm:text-sm text-slate-300 tracking-wide">
             Created by{' '}
-            <span className="font-semibold text-amber-200 tracking-wider">
+            <span className="font-semibold text-amber-300 tracking-wider">
               brittneybitz
             </span>
           </p>
         </div>
 
-        {/* Quiet 1-line oceanic invitation */}
-        <p className="title-fade-up-2 text-xs sm:text-sm text-slate-400 max-w-md leading-relaxed mb-7 sm:mb-8">
-          Explore the ocean sanctuary, care for your pod, and journey across the living reef.
+        {/* Quiet 1-line invitation */}
+        <p className="title-fade-up-2 text-xs sm:text-sm text-slate-400 max-w-md leading-relaxed mb-5 sm:mb-6">
+          Explore the ocean sanctuary, care for your pod, and shape your living seabed reef.
         </p>
 
-        {/* Primary Action: Start */}
+        {/* Graphics Quality Preset Selector (UE5 Engine Viewport Quality) */}
+        {onChangeGraphicsQuality && (
+          <div className="title-fade-up-2 w-full max-w-md mb-5 bg-[#15181e]/95 border border-[#2a313d] rounded-lg p-2.5 text-left">
+            <div className="flex items-center justify-between mb-2 px-0.5">
+              <span className="font-ue-mono text-[10px] uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <Sliders size={11} className="text-[#0e86ff]" />
+                <span>Render Quality</span>
+              </span>
+              <span className="font-ue-mono text-[10px] text-[#0e86ff] flex items-center gap-1">
+                <Sparkles size={10} />
+                <span>{QUALITY_OPTIONS.find((q) => q.id === graphicsQuality)?.desc}</span>
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {QUALITY_OPTIONS.map((opt) => {
+                const active = graphicsQuality === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      soundManager.playClick();
+                      onChangeGraphicsQuality(opt.id);
+                    }}
+                    className={`min-h-[36px] px-2 py-1.5 rounded-md font-ue-display text-xs font-semibold tracking-wide transition cursor-pointer border ${
+                      active
+                        ? 'bg-[#0e86ff] text-white border-[#38a3ff] shadow-sm'
+                        : 'bg-[#1c2028] text-slate-300 border-[#2a313d] hover:text-white hover:border-slate-500'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Primary Action: Play / Launch */}
         <div className="title-fade-up-3">
           <button
             type="button"
             onClick={handleStart}
             disabled={isLeaving}
-            className="min-h-[48px] px-10 py-3 rounded-xl font-semibold text-sm sm:text-base tracking-[0.14em] uppercase whitespace-nowrap shrink-0 cursor-pointer transition-all duration-200 ease-out bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 text-slate-950 border border-amber-100/80 shadow-[0_12px_36px_rgba(212,175,106,0.28)] hover:brightness-105 hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:opacity-75"
+            className="min-h-[48px] px-10 py-3 rounded-lg font-ue-display font-bold text-sm sm:text-base tracking-[0.14em] uppercase whitespace-nowrap shrink-0 cursor-pointer transition-all duration-150 ease-out bg-[#0e86ff] hover:bg-[#1e93ff] text-white border border-[#5bb0ff]/70 shadow-[0_10px_30px_rgba(14,134,255,0.32)] hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e86ff] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0d11] disabled:opacity-75 inline-flex items-center gap-2.5"
           >
-            Start
+            <Play size={16} className="fill-current" />
+            <span>Start</span>
           </button>
         </div>
-      </div>
+      </main>
+
+      {/* Subtle Bottom Prompt */}
+      <footer className="relative z-10 flex items-center justify-center gap-3 text-[11px] font-ue-mono text-slate-500 max-w-4xl w-full mx-auto">
+        <span>PRESS ENTER OR CLICK START TO LAUNCH VIEWPORT</span>
+      </footer>
     </div>
   );
 };

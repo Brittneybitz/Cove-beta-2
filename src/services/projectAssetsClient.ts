@@ -3,6 +3,41 @@
 // under /public/assets/custom/ so everything loaded in AI Studio persists into
 // shared preview URLs, phones, tablets, and static production builds.
 
+export interface ManifestFishSlotSkinEntry {
+  slotIndex: number;
+  skinFileName: string;
+  skinPath?: string;
+  lastUpdated?: number;
+}
+
+export interface ManifestFishSlotModelEntry {
+  slotIndex: number;
+  sourceType: 'url' | 'file' | 'type' | 'default';
+  fishTypeId?: string;
+  url?: string;
+  fileName?: string;
+  modelPath?: string;
+  scale?: number;
+  offsetY?: number;
+  rotationY?: number;
+  lastUpdated?: number;
+}
+
+export interface ManifestFishTypeEntry {
+  id: string;
+  name: string;
+  sourceType: 'default' | 'url' | 'file';
+  url?: string;
+  fileName?: string;
+  modelPath?: string;
+  skinFileName?: string;
+  skinPath?: string;
+  scale: number;
+  offsetY: number;
+  rotationY?: number;
+  lastUpdated?: number;
+}
+
 export interface ManifestModelEntry {
   target: string;
   sourceType: 'default' | 'url' | 'file';
@@ -11,6 +46,9 @@ export interface ManifestModelEntry {
   modelPath?: string;
   skinFileName?: string;
   skinPath?: string;
+  individualSkins?: Record<string, ManifestFishSlotSkinEntry>;
+  individualModels?: Record<string, ManifestFishSlotModelEntry>;
+  fishTypes?: ManifestFishTypeEntry[];
   scale: number;
   offsetY: number;
   rotationY?: number;

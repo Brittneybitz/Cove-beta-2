@@ -68,6 +68,9 @@ import {
   PostCatchData,
   PlacedWorldItem,
   PlacedObjectType,
+  ViewportRenderMode,
+  GraphicsQualityPreset,
+  ViewportStats,
 } from './types/game';
 import {
   CustomModelConfig,
@@ -101,6 +104,8 @@ const DEFAULT_MODELS_STATE: Record<ModelTarget, CustomModelConfig> = {
   manta: { target: 'manta', sourceType: 'default', scale: 1.0, offsetY: 0 },
   turtle: { target: 'turtle', sourceType: 'default', scale: 1.0, offsetY: 0 },
   fish: { target: 'fish', sourceType: 'default', scale: 1.0, offsetY: 0 },
+  // Third-Person Seafloor Player Character
+  player: { target: 'player', sourceType: 'default', scale: 1.0, offsetY: 0 },
   // World & Sea Floor Scenery
   house: { target: 'house', sourceType: 'default', scale: 1.0, offsetY: 0 },
   kelp: { target: 'kelp', sourceType: 'default', scale: 1.0, offsetY: 0 },
@@ -438,6 +443,55 @@ export default function App() {
   const [controlScheme, setControlScheme] = useState<ControlScheme>('minecraft');
   const [mobileMoveVector, setMobileMoveVector] = useState<{ x: number; y: number; z: number }>({ x: 0, y: 0, z: 0 });
 
+  // Unreal Engine 5 Viewport Shading, Render Quality & Telemetry
+  const [viewportRenderMode, setViewportRenderMode] = useState<ViewportRenderMode>('lit');
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQualityPreset>(() => {
+    try {
+      const saved = localStorage.getItem('whale_cove_graphics_quality');
+      if (saved === 'cinematic' || saved === 'high' || saved === 'performance') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'high';
+  });
+  const [viewportStats, setViewportStats] = useState<ViewportStats | null>(null);
+  const [showViewportStats, setShowViewportStats] = useState<boolean>(false);
+
+  // Shhh Mode: Mutes animals from talking/vocalizing and hides speech bubbles
+  const [isShhhMode, setIsShhhMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('whale_cove_shhh_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const isShhhModeRef = useRef<boolean>(isShhhMode);
+  useEffect(() => {
+    isShhhModeRef.current = isShhhMode;
+    soundManager.setAnimalsMuted(isShhhMode);
+  }, [isShhhMode]);
+
+  // Third-Person Seafloor Explore Mode (walk/run/jump/swim & interact on foot)
+  const [isExploreWalkMode, setIsExploreWalkMode] = useState<boolean>(false);
+  const [isExplorerSprinting, setIsExplorerSprinting] = useState<boolean>(false);
+  const [isExplorerSwimming, setIsExplorerSwimming] = useState<boolean>(false);
+  // Walkies Mode (whale follows at a distance from behind when toggled ON; OFF by default)
+  const [isWalkiesMode, setIsWalkiesMode] = useState<boolean>(false);
+  const [explorerJumpTrigger, setExplorerJumpTrigger] = useState<number>(0);
+  const [explorerInteractTrigger, setExplorerInteractTrigger] = useState<number>(0);
+  const [nearbyInteractTarget, setNearbyInteractTarget] = useState<{ kind: string; label: string } | null>(null);
+
+  const handleChangeGraphicsQuality = (preset: GraphicsQualityPreset) => {
+    setGraphicsQuality(preset);
+    try {
+      localStorage.setItem('whale_cove_graphics_quality', preset);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   // Whistle Mic & Summon Reaction State
   const [isMicListening, setIsMicListening] = useState<boolean>(false);
   const [audioMicLevel, setAudioMicLevel] = useState<number>(0);
@@ -467,15 +521,17 @@ export default function App() {
         }
         setSummonTrigger((prev) => prev + 1);
         progressQuest('call_whale', 1);
-        setOreoBubble({
-          visible: true,
-          x: window.innerWidth / 2,
-          y: Math.max(120, window.innerHeight / 2 - 120),
-          text:
-            type === 'whistle'
-              ? '🎶 Oreo heard your whistle! *Happy chirp!* 💕🐳'
-              : '🗣️ Oreo heard your voice! *Joyful chirp!* 💖',
-        });
+        if (!isShhhModeRef.current) {
+          setOreoBubble({
+            visible: true,
+            x: window.innerWidth / 2,
+            y: Math.max(120, window.innerHeight / 2 - 120),
+            text:
+              type === 'whistle'
+                ? '🎶 Oreo heard your whistle! *Happy chirp!* 💕🐳'
+                : '🗣️ Oreo heard your voice! *Joyful chirp!* 💖',
+          });
+        }
         showToast(
           type === 'whistle'
             ? '🎶 Whistle heard! Oreo responded with joyful whale vocalization! 💕'
@@ -568,12 +624,17 @@ export default function App() {
   useEffect(() => {
     const bubbleTimer = setInterval(() => {
       const now = Date.now();
-      setWhaleSpeechBubbles((prev) => prev.filter((b) => b.expiresAt > now));
+      setWhaleSpeechBubbles((prev) => {
+        if (prev.length === 0) return prev;
+        const next = prev.filter((b) => b.expiresAt > now);
+        return next.length === prev.length ? prev : next;
+      });
     }, 1000);
     return () => clearInterval(bubbleTimer);
   }, []);
 
   const handleWhaleSpeak = (bubble: WhaleSpeechBubbleData) => {
+    if (isShhhModeRef.current) return;
     setWhaleSpeechBubbles((prev) => {
       const filtered = prev.filter((b) => b.whaleId !== bubble.whaleId);
       return [...filtered, bubble];
@@ -1103,12 +1164,14 @@ export default function App() {
     }
     setSummonTrigger((prev) => prev + 1);
     progressQuest('call_whale', 1);
-    setOreoBubble({
-      visible: true,
-      x: window.innerWidth / 2,
-      y: Math.max(120, window.innerHeight / 2 - 120),
-      text: '🎮 *Joyful chirp!* Oreo heard your Xbox controller call! 🐋💕',
-    });
+    if (!isShhhModeRef.current) {
+      setOreoBubble({
+        visible: true,
+        x: window.innerWidth / 2,
+        y: Math.max(120, window.innerHeight / 2 - 120),
+        text: '🎮 *Joyful chirp!* Oreo heard your Xbox controller call! 🐋💕',
+      });
+    }
     showToast('🎮 [RT] Whistled to Oreo with Xbox Controller! Oreo is swimming to you! 🌊');
   };
 
@@ -1169,7 +1232,13 @@ export default function App() {
   }, []);
 
   const customModelCount = Object.values(customModels).filter(
-    (m) => m && m.sourceType !== 'default'
+    (m) =>
+      m &&
+      (m.sourceType !== 'default' ||
+        !!m.skinFileName ||
+        (m.individualSkins && Object.keys(m.individualSkins).length > 0) ||
+        (m.individualModels && Object.keys(m.individualModels).length > 0) ||
+        (m.fishTypes && m.fishTypes.length > 0))
   ).length;
 
   const [wildEncounterTrigger, setWildEncounterTrigger] = useState<number>(0);
@@ -1182,6 +1251,93 @@ export default function App() {
       setToastMessage((cur) => (cur === msg ? null : cur));
     }, 2800);
   };
+
+  // Toggle Third-Person Seafloor Explore Mode with [V] hotkey
+  const toggleExploreWalkMode = () => {
+    setIsExploreWalkMode((prev) => {
+      const next = !prev;
+      if (next) {
+        soundManager.playBubble();
+        showToast('🚶 Explore Mode ON — WASD Walk · Double-Space Swim · W Walk · E Interact');
+      } else {
+        setIsExplorerSprinting(false);
+        setIsExplorerSwimming(false);
+        setNearbyInteractTarget(null);
+        soundManager.playBubble();
+        showToast('🌊 Camera Swim Mode Restored');
+      }
+      return next;
+    });
+  };
+
+  const handleToggleExplorerSwimming = () => {
+    const next = !isExplorerSwimming;
+    setIsExplorerSwimming(next);
+    if (next) {
+      soundManager.playBubble();
+      showToast('🏊 3rd-Person Swim ON — Arrows Swim · Space Up · C Dive · W Walk Mode');
+    } else {
+      soundManager.playSplash();
+      showToast('🚶 Returned to Walk Mode');
+    }
+  };
+
+  const toggleWalkiesMode = () => {
+    setIsWalkiesMode((prev) => {
+      const next = !prev;
+      if (next) {
+        soundManager.playHappyWhaleCry();
+        showToast('🐾 Walkies Mode ON — Whale will follow behind you at a distance');
+      } else {
+        soundManager.playBubble();
+        showToast('🌊 Walkies Mode OFF — Whale is roaming freely in the cove');
+      }
+      return next;
+    });
+  };
+
+  const toggleShhhMode = () => {
+    setIsShhhMode((prev) => {
+      const next = !prev;
+      isShhhModeRef.current = next;
+      soundManager.setAnimalsMuted(next);
+      try {
+        localStorage.setItem('whale_cove_shhh_mode', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      if (next) {
+        setWhaleSpeechBubbles([]);
+        setOreoBubble(null);
+        showToast('🤫 Shhh ON — Animals muted & speech bubbles hidden');
+      } else {
+        soundManager.playBubble();
+        showToast('🗣️ Shhh OFF — Animals can talk & show bubbles again');
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (showTitleScreen) return;
+      if (e.code === 'KeyV') {
+        toggleExploreWalkMode();
+      } else if (e.code === 'KeyF') {
+        toggleWalkiesMode();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showTitleScreen]);
 
   // Periodic Life Simulation Loop (Bills, Jobs, Health)
   useEffect(() => {
@@ -1634,41 +1790,44 @@ export default function App() {
     return () => clearInterval(raidTimer);
   }, [isSharkRaidActive, roster]);
 
-  // 5-Minute Expedition Realm Threat Surge Timer
+  // 5-Minute Expedition Realm Threat Surge Timer (zero idle React re-renders when Expedition modal is closed)
+  const nextThreatSurgeAtRef = useRef<number>(Date.now() + 300_000);
   useEffect(() => {
-    const surgeInterval = setInterval(() => {
-      setThreatSurgeSeconds((prev) => {
-        if (prev <= 1) {
-          // Surge triggers!
-          const navyWhales = roster.filter((w) => w.status.isMilitaryEnlisted);
-          if (navyWhales.length > 0) {
-            soundManager.playPokemonVictoryFanfare();
-            const statItems: ('powerKelp' | 'ironShell' | 'swiftFin')[] = ['powerKelp', 'ironShell', 'swiftFin'];
-            const droppedStatItem = statItems[Math.floor(Math.random() * statItems.length)];
-            const bonusGems = ['topaz', 'quartz', 'ruby', 'sapphire', 'amethyst'] as const;
-            const chosenGem = bonusGems[Math.floor(Math.random() * bonusGems.length)];
+    const checkSurge = () => {
+      const remaining = Math.ceil((nextThreatSurgeAtRef.current - Date.now()) / 1000);
+      if (remaining <= 0) {
+        nextThreatSurgeAtRef.current = Date.now() + 300_000;
+        const navyWhales = roster.filter((w) => w.status.isMilitaryEnlisted);
+        if (navyWhales.length > 0) {
+          soundManager.playPokemonVictoryFanfare();
+          const statItems: ('powerKelp' | 'ironShell' | 'swiftFin')[] = ['powerKelp', 'ironShell', 'swiftFin'];
+          const droppedStatItem = statItems[Math.floor(Math.random() * statItems.length)];
+          const bonusGems = ['topaz', 'quartz', 'ruby', 'sapphire', 'amethyst'] as const;
+          const chosenGem = bonusGems[Math.floor(Math.random() * bonusGems.length)];
 
-            setInventory((inv) => ({
-              ...inv,
-              sharkMeat: inv.sharkMeat + 10,
-              whaleMeat: inv.whaleMeat + 3,
-              playerCoins: inv.playerCoins + 80,
-              [droppedStatItem]: (inv[droppedStatItem] || 0) + 1,
-              [chosenGem]: (inv[chosenGem] || 0) + 1,
-              gift: (inv.gift || 0) + 1,
-            }));
-            showToast(`🌊 5-MIN EXPEDITION SURGE! Enlisted naval whales vanquished an Apex Threat (Threat Lvl ${threatLevelCap})! Claimed 10x Shark Meat 🦈, +1 ${droppedStatItem}, +1 ${chosenGem.toUpperCase()}, +1 Gift 🎁 & +80 Coins!`);
-          } else {
-            showToast(`🌊 5-MIN EXPEDITION SURGE occurred! Enlist whales in the Navy to auto-attack and claim 10x Shark Meat & stat relics during surges!`);
-          }
-          return 300; // Reset to 5 minutes
+          setInventory((inv) => ({
+            ...inv,
+            sharkMeat: inv.sharkMeat + 10,
+            whaleMeat: inv.whaleMeat + 3,
+            playerCoins: inv.playerCoins + 80,
+            [droppedStatItem]: (inv[droppedStatItem] || 0) + 1,
+            [chosenGem]: (inv[chosenGem] || 0) + 1,
+            gift: (inv.gift || 0) + 1,
+          }));
+          showToast(`🌊 5-MIN EXPEDITION SURGE! Enlisted naval whales vanquished an Apex Threat (Threat Lvl ${threatLevelCap})! Claimed 10x Shark Meat 🦈, +1 ${droppedStatItem}, +1 ${chosenGem.toUpperCase()}, +1 Gift 🎁 & +80 Coins!`);
+        } else {
+          showToast(`🌊 5-MIN EXPEDITION SURGE occurred! Enlist whales in the Navy to auto-attack and claim 10x Shark Meat & stat relics during surges!`);
         }
-        return prev - 1;
-      });
-    }, 1000);
+        if (isExpeditionOpen) setThreatSurgeSeconds(300);
+      } else if (isExpeditionOpen) {
+        setThreatSurgeSeconds(remaining);
+      }
+    };
 
+    if (isExpeditionOpen) checkSurge();
+    const surgeInterval = setInterval(checkSurge, isExpeditionOpen ? 1000 : 10000);
     return () => clearInterval(surgeInterval);
-  }, [roster, threatLevelCap]);
+  }, [roster, threatLevelCap, isExpeditionOpen]);
 
   // Loose Whale Buddy Ambient Foraging Loop (Every 28s finds fish, minnow, silverfish, shrimp, glow kelp, gifts)
   useEffect(() => {
@@ -1690,16 +1849,18 @@ export default function App() {
         }));
         soundManager.playForage();
 
-        setOreoBubble({
-          visible: true,
-          x: window.innerWidth / 2,
-          y: Math.max(120, window.innerHeight / 2 - 120),
-          text: `🫧 Oreo was foraging while loose and fetched +${picked.qty} ${picked.label}! 💕`,
-        });
+        if (!isShhhModeRef.current) {
+          setOreoBubble({
+            visible: true,
+            x: window.innerWidth / 2,
+            y: Math.max(120, window.innerHeight / 2 - 120),
+            text: `🫧 Oreo was foraging while loose and fetched +${picked.qty} ${picked.label}! 💕`,
+          });
 
-        setTimeout(() => {
-          setOreoBubble(null);
-        }, 5000);
+          setTimeout(() => {
+            setOreoBubble(null);
+          }, 5000);
+        }
       }
     }, 28000);
 
@@ -1796,33 +1957,71 @@ export default function App() {
     );
   };
 
-  // Custom Model Actions
+  const modelSaveSeqRef = useRef<Record<string, number>>({});
+  const modelSaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  // Custom Model Actions (instant state update + race-safe persistence for smooth live resizing)
   const handleSaveModel = async (config: CustomModelConfig) => {
     const stampedConfig: CustomModelConfig = {
       ...config,
       lastUpdated: Date.now(),
     };
-    await saveCustomModel(stampedConfig);
-    try {
-      const refreshed = await getAllCustomModels();
-      if (refreshed && refreshed[config.target]) {
-        setCustomModels((prev) => ({
-          ...prev,
-          ...refreshed,
-        }));
-      } else {
-        setCustomModels((prev) => ({
-          ...prev,
-          [config.target]: stampedConfig,
-        }));
-      }
-    } catch {
-      setCustomModels((prev) => ({
-        ...prev,
-        [config.target]: stampedConfig,
-      }));
+
+    const targetKey = config.target;
+    const seq = (modelSaveSeqRef.current[targetKey] || 0) + 1;
+    modelSaveSeqRef.current[targetKey] = seq;
+
+    // Synchronously update React state so sliders and 3D models resize immediately without snapping back
+    const prevConfig = customModels[targetKey];
+    setCustomModels((prev) => ({
+      ...prev,
+      [targetKey]: stampedConfig,
+    }));
+
+    const isTransformOnly =
+      Boolean(prevConfig) &&
+      prevConfig.sourceType === stampedConfig.sourceType &&
+      prevConfig.fileName === stampedConfig.fileName &&
+      prevConfig.url === stampedConfig.url &&
+      prevConfig.skinFileName === stampedConfig.skinFileName &&
+      prevConfig.fileBuffer === stampedConfig.fileBuffer &&
+      prevConfig.skinBuffer === stampedConfig.skinBuffer &&
+      prevConfig.individualModels === stampedConfig.individualModels &&
+      prevConfig.individualSkins === stampedConfig.individualSkins &&
+      prevConfig.fishTypes === stampedConfig.fishTypes;
+
+    if (modelSaveTimersRef.current[targetKey]) {
+      clearTimeout(modelSaveTimersRef.current[targetKey]);
+      delete modelSaveTimersRef.current[targetKey];
     }
-    showToast(`Saved & synced 3D model for ${config.target}!`);
+
+    const persistLatest = async () => {
+      try {
+        await saveCustomModel(stampedConfig);
+        if (modelSaveSeqRef.current[targetKey] !== seq) return;
+        if (!isTransformOnly) {
+          const refreshed = await getAllCustomModels();
+          if (modelSaveSeqRef.current[targetKey] === seq && refreshed && refreshed[targetKey]) {
+            setCustomModels((prev) => ({
+              ...prev,
+              [targetKey]: refreshed[targetKey],
+            }));
+          }
+        }
+      } catch {
+        // Keep optimistic state on transient storage failure
+      }
+    };
+
+    if (isTransformOnly) {
+      modelSaveTimersRef.current[targetKey] = setTimeout(() => {
+        delete modelSaveTimersRef.current[targetKey];
+        void persistLatest();
+      }, 220);
+    } else {
+      await persistLatest();
+      showToast(`Saved & synced 3D model for ${config.target}!`);
+    }
   };
 
   const handleResetModel = async (target: ModelTarget) => {
@@ -1858,6 +2057,49 @@ export default function App() {
             base64Data: val.base64Data,
             skinFileName: val.skinFileName,
             skinBase64: val.skinBase64,
+            individualSkins: val.individualSkins
+              ? Object.fromEntries(
+                  Object.entries(val.individualSkins).map(([k, s]) => [
+                    Number(k),
+                    {
+                      slotIndex: s.slotIndex,
+                      skinFileName: s.skinFileName,
+                      skinBase64: s.skinBase64,
+                    },
+                  ])
+                )
+              : undefined,
+            individualModels: val.individualModels
+              ? Object.fromEntries(
+                  Object.entries(val.individualModels).map(([k, mSlot]) => [
+                    Number(k),
+                    {
+                      slotIndex: mSlot.slotIndex,
+                      sourceType: mSlot.sourceType,
+                      fishTypeId: mSlot.fishTypeId,
+                      url: mSlot.url,
+                      fileName: mSlot.fileName,
+                      base64Data: mSlot.base64Data,
+                      scale: mSlot.scale,
+                      offsetY: mSlot.offsetY,
+                      rotationY: mSlot.rotationY,
+                    },
+                  ])
+                )
+              : undefined,
+            fishTypes: val.fishTypes?.map((ft) => ({
+              id: ft.id,
+              name: ft.name,
+              sourceType: ft.sourceType,
+              url: ft.url,
+              fileName: ft.fileName,
+              base64Data: ft.base64Data,
+              skinFileName: ft.skinFileName,
+              skinBase64: ft.skinBase64,
+              scale: ft.scale,
+              offsetY: ft.offsetY,
+              rotationY: ft.rotationY || 0,
+            })),
             scale: val.scale || 1.0,
             offsetY: val.offsetY || 0,
             rotationY: val.rotationY || 0,
@@ -1912,12 +2154,14 @@ export default function App() {
     setFeedHeartTrigger((prev) => prev + 1);
     progressQuest('feed_companion', 1);
     soundManager.playHappyWhaleCry();
-    setOreoBubble({
-      visible: true,
-      x: window.innerWidth / 2,
-      y: Math.max(120, window.innerHeight / 2 - 120),
-      text: 'Yummy fish! Oreo loves you! 💖🐟',
-    });
+    if (!isShhhModeRef.current) {
+      setOreoBubble({
+        visible: true,
+        x: window.innerWidth / 2,
+        y: Math.max(120, window.innerHeight / 2 - 120),
+        text: 'Yummy fish! Oreo loves you! 💖🐟',
+      });
+    }
     showToast('Fed Oreo 1 Fish Treat! +10 Friendship ✨ 💖');
   };
 
@@ -1927,12 +2171,14 @@ export default function App() {
     setFeedHeartTrigger((prev) => prev + 1);
     progressQuest('feed_companion', 1);
     soundManager.playHappyWhaleCry();
-    setOreoBubble({
-      visible: true,
-      x: window.innerWidth / 2,
-      y: Math.max(120, window.innerHeight / 2 - 120),
-      text: 'Crunchy kelp! Oreo is energized! 💖🌿',
-    });
+    if (!isShhhModeRef.current) {
+      setOreoBubble({
+        visible: true,
+        x: window.innerWidth / 2,
+        y: Math.max(120, window.innerHeight / 2 - 120),
+        text: 'Crunchy kelp! Oreo is energized! 💖🌿',
+      });
+    }
     showToast('Fed Oreo 1 Kelp Snack! +5 Stamina 🌿 💖');
   };
 
@@ -2014,21 +2260,76 @@ export default function App() {
     }
   };
 
-  // Start Wild Encounter
+  // Start Wild Encounter with Dramatic Player Summon & Whale Presentation Intro
+  const battleIntroTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const clearBattleIntroTimers = () => {
+    battleIntroTimersRef.current.forEach((t) => clearTimeout(t));
+    battleIntroTimersRef.current = [];
+  };
+
+  const handleSkipBattleIntro = () => {
+    clearBattleIntroTimers();
+    setBattleState((prev) => {
+      if (!prev.active || prev.status !== 'intro') return prev;
+      return {
+        ...prev,
+        status: 'player_turn',
+        animAction: 'idle',
+      };
+    });
+  };
+
+  useEffect(() => {
+    return () => clearBattleIntroTimers();
+  }, []);
+
   const handleEncounterWild = (creature: WildCreatureData) => {
+    clearBattleIntroTimers();
     progressQuest('wild_encounter', 1);
+    const companionDisplay =
+      activeCompanion === 'orca'
+        ? 'Oreo'
+        : `Oreo (${activeCompanion.charAt(0).toUpperCase() + activeCompanion.slice(1)})`;
+
     setBattleState({
       active: true,
       enemy: { ...creature },
       playerHp: 100,
       playerMaxHp: 100,
-      status: 'player_turn',
+      status: 'intro',
+      animAction: 'idle',
       log: [
-        `${creature.name} (${creature.rarity}) approached with curious intent!`,
-        `Personality: ${creature.personality}. Play a Sea Flute to befriend!`,
+        `⚔️ Dramatic Encounter! ${creature.name} (${creature.rarity}) challenged your pod!`,
+        `🎬 Player & ${companionDisplay} enter the arena!`,
       ],
     });
     setOreoBubble(null);
+
+    const cryTimer = setTimeout(() => {
+      if (organicAudioController.getIsEnabled()) {
+        organicAudioController.triggerCry('respond');
+      } else {
+        soundManager.playHappyWhaleCry();
+      }
+    }, 1050);
+
+    const readyTimer = setTimeout(() => {
+      setBattleState((prev) => {
+        if (!prev.active || prev.status !== 'intro') return prev;
+        return {
+          ...prev,
+          status: 'player_turn',
+          animAction: 'idle',
+          log: [
+            ...prev.log,
+            `${companionDisplay} presented itself! Personality: ${creature.personality}.`,
+          ],
+        };
+      });
+    }, 3100);
+
+    battleIntroTimersRef.current = [cryTimer, readyTimer];
   };
 
   // Battle Actions with Flute tier selection
@@ -3583,6 +3884,19 @@ export default function App() {
         onOpenHouseInterior={(houseId) => setSelectedHouseInteriorId(houseId)}
         onWhaleSpeak={handleWhaleSpeak}
         onCatchSlackingWorker={handleCatchSlackingWorker}
+        viewportRenderMode={viewportRenderMode}
+        graphicsQuality={graphicsQuality}
+        onViewportStats={setViewportStats}
+        showViewportStats={showViewportStats}
+        isShhhMode={isShhhMode}
+        isExploreWalkMode={isExploreWalkMode}
+        isExplorerSprinting={isExplorerSprinting}
+        isExplorerSwimming={isExplorerSwimming}
+        isWalkiesMode={isWalkiesMode}
+        onExplorerSwimmingChange={setIsExplorerSwimming}
+        explorerJumpTrigger={explorerJumpTrigger}
+        explorerInteractTrigger={explorerInteractTrigger}
+        onNearbyInteractTarget={setNearbyInteractTarget}
       />
 
       {/* Seabed World Architect & Snapping Overlay */}
@@ -3709,6 +4023,26 @@ export default function App() {
         uiScale={uiScale}
         onChangeUiScale={handleChangeUiScale}
         isCompactViewport={isCompactUi}
+        viewportRenderMode={viewportRenderMode}
+        onChangeViewportRenderMode={setViewportRenderMode}
+        graphicsQuality={graphicsQuality}
+        onChangeGraphicsQuality={handleChangeGraphicsQuality}
+        viewportStats={viewportStats}
+        showViewportStats={showViewportStats}
+        onToggleViewportStats={() => setShowViewportStats((prev) => !prev)}
+        isExploreWalkMode={isExploreWalkMode}
+        onToggleExploreWalkMode={toggleExploreWalkMode}
+        isWalkiesMode={isWalkiesMode}
+        onToggleWalkiesMode={toggleWalkiesMode}
+        isShhhMode={isShhhMode}
+        onToggleShhhMode={toggleShhhMode}
+        isExplorerSprinting={isExplorerSprinting}
+        onToggleExplorerSprint={() => setIsExplorerSprinting((prev) => !prev)}
+        isExplorerSwimming={isExplorerSwimming}
+        onToggleExplorerSwimming={handleToggleExplorerSwimming}
+        onExplorerJump={() => setExplorerJumpTrigger((prev) => prev + 1)}
+        nearbyInteractTarget={nearbyInteractTarget}
+        onExplorerInteract={() => setExplorerInteractTrigger((prev) => prev + 1)}
       />
 
       {/* Modern Pokémon-style Battle & Capture Modal */}
@@ -3724,7 +4058,11 @@ export default function App() {
         playerScreenPos={playerBattleScreenPos}
         inventory={inventory}
         onAction={handleBattleAction}
-        onClose={() => setBattleState((prev) => ({ ...prev, active: false }))}
+        onSkipIntro={handleSkipBattleIntro}
+        onClose={() => {
+          clearBattleIntroTimers();
+          setBattleState((prev) => ({ ...prev, active: false }));
+        }}
       />
 
       {/* Post-Catch Pokémon-style Inspect & Butcher Screen */}
@@ -4024,7 +4362,11 @@ export default function App() {
       />
 
       {showTitleScreen && (
-        <TitleScreen onStart={() => setShowTitleScreen(false)} />
+        <TitleScreen
+          onStart={() => setShowTitleScreen(false)}
+          graphicsQuality={graphicsQuality}
+          onChangeGraphicsQuality={handleChangeGraphicsQuality}
+        />
       )}
       </div>
     </div>

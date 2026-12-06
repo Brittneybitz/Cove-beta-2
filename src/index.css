@@ -1,16 +1,21 @@
 @import "tailwindcss";
 
+:root {
+  --ue-bg: #0b0d11;
+  --ue-panel: #15181e;
+  --ue-panel-elevated: #1c2028;
+  --ue-border: #2a313d;
+  --ue-border-focus: #0e86ff;
+  --ue-accent: #0e86ff;
+  --ue-accent-amber: #f59e0b;
+  --ue-text: #e2e8f0;
+  --ue-text-muted: #94a3b8;
+}
+
 @keyframes popBubble {
   0% {
-    transform: scale(0.86) translateY(10px);
+    transform: scale(0.92) translateY(8px);
     opacity: 0;
-  }
-  60% {
-    transform: scale(1.035) translateY(-3px);
-    opacity: 1;
-  }
-  80% {
-    transform: scale(0.985) translateY(1px);
   }
   100% {
     transform: scale(1) translateY(0);
@@ -20,32 +25,19 @@
 
 @keyframes whaleFloat {
   0%, 100% {
-    transform: translateY(0) rotate(0deg);
+    transform: translateY(0);
   }
   50% {
-    transform: translateY(-5px) rotate(1.5deg);
-  }
-}
-
-@keyframes gentlePulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
-  }
-  50% {
-    box-shadow: 0 0 16px 2px rgba(56, 189, 248, 0.25);
+    transform: translateY(-4px);
   }
 }
 
 .animate-pop-bubble {
-  animation: popBubble 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: popBubble 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-whale-float {
   animation: whaleFloat 3s ease-in-out infinite;
-}
-
-.animate-bubble-glow {
-  animation: gentlePulse 2s ease-in-out infinite;
 }
 
 html,
@@ -59,7 +51,37 @@ body,
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  background-color: #020617;
+  background-color: #0b0d11;
+  color: #e2e8f0;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+.font-ue-display {
+  font-family: 'Chakra Petch', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.font-ue-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sleek Unreal Engine Dark Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0e1116;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2b3341;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #0e86ff;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -107,15 +129,15 @@ body,
 }
 
 .title-fade-up-1 {
-  animation: titleFadeUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both;
+  animation: titleFadeUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both;
 }
 
 .title-fade-up-2 {
-  animation: titleFadeUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.44s both;
+  animation: titleFadeUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.38s both;
 }
 
 .title-fade-up-3 {
-  animation: titleFadeUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.58s both;
+  animation: titleFadeUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.52s both;
 }
 
 @media (prefers-reduced-motion: reduce) {

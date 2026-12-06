@@ -173,6 +173,218 @@ app.post('/api/project-assets/model', async (req, res) => {
       skinPath = existing.skinPath;
     }
 
+    // Handle per-fish individual skin textures (e.g. fish slots 0..15)
+    const existingIndividual = (existing.individualSkins || {}) as Record<string, Record<string, any>>;
+    const incomingIndividual = (body.individualSkins && typeof body.individualSkins === 'object')
+      ? (body.individualSkins as Record<string, Record<string, any>>)
+      : {};
+    const nextIndividual: Record<string, Record<string, any>> = {};
+
+    for (const [rawKey, slot] of Object.entries(incomingIndividual)) {
+      const slotIdx = Number(rawKey);
+      if (!Number.isFinite(slotIdx) || slotIdx < 0 || slotIdx >= 32 || !slot?.skinFileName) continue;
+      const slotKey = String(slotIdx);
+      const prevSlot = existingIndividual[slotKey] || {};
+      let slotSkinPath: string | undefined = slot.preserveExistingSkin ? prevSlot.skinPath : undefined;
+
+      if (typeof slot.skinBase64 === 'string' && slot.skinBase64.length > 0) {
+        const ext = sanitizeExt(slot.skinFileName, '.png');
+        const hash = crypto
+          .createHash('sha1')
+          .update(slot.skinBase64.slice(0, 2048) + slot.skinBase64.length)
+          .digest('hex')
+          .slice(0, 8);
+        const filename = `${target}_slot_${slotKey}_${hash}${ext}`;
+        const { base64 } = stripDataUrlPrefix(slot.skinBase64);
+        await fs.writeFile(path.join(CUSTOM_MODELS_DIR, filename), Buffer.from(base64, 'base64'));
+        if (prevSlot.skinPath && prevSlot.skinPath !== `assets/custom/models/${filename}`) {
+          await safeUnlinkPublicRelPath(prevSlot.skinPath);
+        }
+        slotSkinPath = `assets/custom/models/${filename}`;
+      } else if (prevSlot.skinPath && slot.skinFileName) {
+        slotSkinPath = prevSlot.skinPath;
+      }
+
+      if (slotSkinPath) {
+        nextIndividual[slotKey] = {
+          slotIndex: slotIdx,
+          skinFileName: slot.skinFileName,
+          skinPath: slotSkinPath,
+          lastUpdated: slot.lastUpdated || body.lastUpdated || Date.now(),
+        };
+      }
+    }
+
+    // Remove orphaned individual slot skin files
+    for (const [oldKey, oldSlot] of Object.entries(existingIndividual)) {
+      const nextSlot = nextIndividual[oldKey];
+      if (oldSlot?.skinPath && (!nextSlot || nextSlot.skinPath !== oldSlot.skinPath)) {
+        await safeUnlinkPublicRelPath(oldSlot.skinPath);
+      }
+    }
+
+    // Handle per-fish individual 3D models (slots 0..31)
+    const existingIndividualModels = (existing.individualModels || {}) as Record<string, Record<string, any>>;
+    const incomingIndividualModels =
+      body.individualModels && typeof body.individualModels === 'object'
+        ? (body.individualModels as Record<string, Record<string, any>>)
+        : {};
+    const nextIndividualModels: Record<string, Record<string, any>> = {};
+
+    for (const [rawKey, slot] of Object.entries(incomingIndividualModels)) {
+      const slotIdx = Number(rawKey);
+      if (!Number.isFinite(slotIdx) || slotIdx < 0 || slotIdx >= 32 || !slot) continue;
+      const slotKey = String(slotIdx);
+
+      if (slot.sourceType === 'type' && slot.fishTypeId) {
+        nextIndividualModels[slotKey] = {
+          slotIndex: slotIdx,
+          sourceType: 'type',
+          fishTypeId: sanitizeKey(slot.fishTypeId),
+          scale: typeof slot.scale === 'number' ? slot.scale : undefined,
+          offsetY: typeof slot.offsetY === 'number' ? slot.offsetY : undefined,
+          rotationY: typeof slot.rotationY === 'number' ? slot.rotationY : undefined,
+          lastUpdated: slot.lastUpdated || body.lastUpdated || Date.now(),
+        };
+        continue;
+      }
+
+      if (slot.sourceType === 'default') {
+        nextIndividualModels[slotKey] = {
+          slotIndex: slotIdx,
+          sourceType: 'default',
+          scale: typeof slot.scale === 'number' ? slot.scale : 1.0,
+          offsetY: typeof slot.offsetY === 'number' ? slot.offsetY : 0,
+          rotationY: typeof slot.rotationY === 'number' ? slot.rotationY : 0,
+          lastUpdated: slot.lastUpdated || body.lastUpdated || Date.now(),
+        };
+        continue;
+      }
+
+      const prevSlot = existingIndividualModels[slotKey] || {};
+      let slotModelPath: string | undefined = slot.preserveExistingModel ? prevSlot.modelPath : undefined;
+
+      if (slot.sourceType === 'file' && typeof slot.base64Data === 'string' && slot.base64Data.length > 0) {
+        const ext = sanitizeExt(slot.fileName, '.glb');
+        const hash = crypto
+          .createHash('sha1')
+          .update(slot.base64Data.slice(0, 2048) + slot.base64Data.length)
+          .digest('hex')
+          .slice(0, 8);
+        const filename = `${target}_model_slot_${slotKey}_${hash}${ext}`;
+        const { base64 } = stripDataUrlPrefix(slot.base64Data);
+        await fs.writeFile(path.join(CUSTOM_MODELS_DIR, filename), Buffer.from(base64, 'base64'));
+        if (prevSlot.modelPath && prevSlot.modelPath !== `assets/custom/models/${filename}`) {
+          await safeUnlinkPublicRelPath(prevSlot.modelPath);
+        }
+        slotModelPath = `assets/custom/models/${filename}`;
+      } else if (prevSlot.modelPath && slot.sourceType === 'file') {
+        slotModelPath = prevSlot.modelPath;
+      }
+
+      if (slotModelPath || (slot.sourceType === 'url' && slot.url)) {
+        nextIndividualModels[slotKey] = {
+          slotIndex: slotIdx,
+          sourceType: slot.sourceType,
+          url: slot.url,
+          fileName: slot.fileName,
+          modelPath: slotModelPath,
+          scale: typeof slot.scale === 'number' ? slot.scale : 1.0,
+          offsetY: typeof slot.offsetY === 'number' ? slot.offsetY : 0,
+          rotationY: typeof slot.rotationY === 'number' ? slot.rotationY : 0,
+          lastUpdated: slot.lastUpdated || body.lastUpdated || Date.now(),
+        };
+      }
+    }
+
+    for (const [oldKey, oldSlot] of Object.entries(existingIndividualModels)) {
+      const nextSlot = nextIndividualModels[oldKey];
+      if (oldSlot?.modelPath && (!nextSlot || nextSlot.modelPath !== oldSlot.modelPath)) {
+        await safeUnlinkPublicRelPath(oldSlot.modelPath);
+      }
+    }
+
+    // Handle dynamic custom fishTypes library
+    const existingFishTypes = Array.isArray(existing.fishTypes) ? (existing.fishTypes as Record<string, any>[]) : [];
+    const existingTypeMap = new Map(existingFishTypes.map((ft) => [String(ft.id), ft]));
+    const incomingFishTypes = Array.isArray(body.fishTypes) ? (body.fishTypes as Record<string, any>[]) : [];
+    const nextFishTypes: Record<string, any>[] = [];
+
+    for (const ft of incomingFishTypes) {
+      const ftId = sanitizeKey(ft?.id);
+      if (!ftId) continue;
+      const prevFt = existingTypeMap.get(ftId) || {};
+
+      let ftModelPath: string | undefined = ft.preserveExistingModel ? prevFt.modelPath : undefined;
+      if (ft.sourceType === 'file' && typeof ft.base64Data === 'string' && ft.base64Data.length > 0) {
+        const ext = sanitizeExt(ft.fileName, '.glb');
+        const hash = crypto
+          .createHash('sha1')
+          .update(ft.base64Data.slice(0, 2048) + ft.base64Data.length)
+          .digest('hex')
+          .slice(0, 8);
+        const filename = `${target}_type_${ftId}_${hash}${ext}`;
+        const { base64 } = stripDataUrlPrefix(ft.base64Data);
+        await fs.writeFile(path.join(CUSTOM_MODELS_DIR, filename), Buffer.from(base64, 'base64'));
+        if (prevFt.modelPath && prevFt.modelPath !== `assets/custom/models/${filename}`) {
+          await safeUnlinkPublicRelPath(prevFt.modelPath);
+        }
+        ftModelPath = `assets/custom/models/${filename}`;
+      } else if (prevFt.modelPath && ft.sourceType === 'file') {
+        ftModelPath = prevFt.modelPath;
+      }
+
+      let ftSkinPath: string | undefined = ft.preserveExistingSkin ? prevFt.skinPath : undefined;
+      if (typeof ft.skinBase64 === 'string' && ft.skinBase64.length > 0) {
+        const ext = sanitizeExt(ft.skinFileName, '.png');
+        const hash = crypto
+          .createHash('sha1')
+          .update(ft.skinBase64.slice(0, 2048) + ft.skinBase64.length)
+          .digest('hex')
+          .slice(0, 8);
+        const filename = `${target}_type_${ftId}_skin_${hash}${ext}`;
+        const { base64 } = stripDataUrlPrefix(ft.skinBase64);
+        await fs.writeFile(path.join(CUSTOM_MODELS_DIR, filename), Buffer.from(base64, 'base64'));
+        if (prevFt.skinPath && prevFt.skinPath !== `assets/custom/models/${filename}`) {
+          await safeUnlinkPublicRelPath(prevFt.skinPath);
+        }
+        ftSkinPath = `assets/custom/models/${filename}`;
+      } else if (!ft.skinFileName) {
+        if (prevFt.skinPath) {
+          await safeUnlinkPublicRelPath(prevFt.skinPath);
+        }
+        ftSkinPath = undefined;
+      } else if (prevFt.skinPath) {
+        ftSkinPath = prevFt.skinPath;
+      }
+
+      nextFishTypes.push({
+        id: ftId,
+        name: ft.name || ft.fileName || 'Custom Fish',
+        sourceType: ft.sourceType || 'default',
+        url: ft.url,
+        fileName: ft.fileName,
+        modelPath: ftModelPath,
+        skinFileName: ft.skinFileName,
+        skinPath: ftSkinPath,
+        scale: typeof ft.scale === 'number' ? ft.scale : 1.0,
+        offsetY: typeof ft.offsetY === 'number' ? ft.offsetY : 0,
+        rotationY: typeof ft.rotationY === 'number' ? ft.rotationY : 0,
+        lastUpdated: ft.lastUpdated || body.lastUpdated || Date.now(),
+      });
+    }
+
+    const nextTypeModelPaths = new Set(nextFishTypes.map((ft) => ft.modelPath).filter(Boolean));
+    const nextTypeSkinPaths = new Set(nextFishTypes.map((ft) => ft.skinPath).filter(Boolean));
+    for (const prevFt of existingFishTypes) {
+      if (prevFt.modelPath && !nextTypeModelPaths.has(prevFt.modelPath)) {
+        await safeUnlinkPublicRelPath(prevFt.modelPath);
+      }
+      if (prevFt.skinPath && !nextTypeSkinPaths.has(prevFt.skinPath)) {
+        await safeUnlinkPublicRelPath(prevFt.skinPath);
+      }
+    }
+
     manifest.models[target] = {
       target,
       sourceType: body.sourceType || 'default',
@@ -181,6 +393,9 @@ app.post('/api/project-assets/model', async (req, res) => {
       modelPath,
       skinFileName: body.skinFileName,
       skinPath,
+      individualSkins: Object.keys(nextIndividual).length > 0 ? nextIndividual : undefined,
+      individualModels: Object.keys(nextIndividualModels).length > 0 ? nextIndividualModels : undefined,
+      fishTypes: nextFishTypes.length > 0 ? nextFishTypes : undefined,
       scale: typeof body.scale === 'number' ? body.scale : 1.0,
       offsetY: typeof body.offsetY === 'number' ? body.offsetY : 0,
       rotationY: typeof body.rotationY === 'number' ? body.rotationY : 0,
@@ -207,6 +422,26 @@ app.post('/api/project-assets/model/delete', async (req, res) => {
     if (existing) {
       await safeUnlinkPublicRelPath(existing.modelPath);
       await safeUnlinkPublicRelPath(existing.skinPath);
+      if (existing.individualSkins && typeof existing.individualSkins === 'object') {
+        for (const slot of Object.values(existing.individualSkins as Record<string, Record<string, any>>)) {
+          if (slot?.skinPath) {
+            await safeUnlinkPublicRelPath(slot.skinPath);
+          }
+        }
+      }
+      if (existing.individualModels && typeof existing.individualModels === 'object') {
+        for (const slot of Object.values(existing.individualModels as Record<string, Record<string, any>>)) {
+          if (slot?.modelPath) {
+            await safeUnlinkPublicRelPath(slot.modelPath);
+          }
+        }
+      }
+      if (Array.isArray(existing.fishTypes)) {
+        for (const ft of existing.fishTypes as Record<string, any>[]) {
+          if (ft?.modelPath) await safeUnlinkPublicRelPath(ft.modelPath);
+          if (ft?.skinPath) await safeUnlinkPublicRelPath(ft.skinPath);
+        }
+      }
       delete manifest.models[target];
       await writeManifest(manifest);
     }

@@ -28,6 +28,7 @@ interface BattleModalProps {
     fluteType?: 'standard' | 'silver' | 'golden'
   ) => void;
   onClose: () => void;
+  onSkipIntro?: () => void;
   onCreatureCaught?: (creature: CaughtCreature) => void;
   playerScreenPos?: { x: number; y: number } | null;
 }
@@ -44,6 +45,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
   inventory,
   onAction,
   onClose,
+  onSkipIntro,
   playerScreenPos,
 }) => {
   const { enemy, playerHp, playerMaxHp, status, log, leveledUp, expGained } = battleState;
@@ -88,11 +90,13 @@ export const BattleModal: React.FC<BattleModalProps> = ({
     <div className="fixed inset-0 z-40 pointer-events-none flex flex-col justify-between p-3 sm:p-5 select-none animate-in fade-in duration-200">
       {/* Top Center: Encounter Title & Minimize Button */}
       <div className="pointer-events-auto flex items-center justify-between mx-auto w-full max-w-4xl">
-        <div className="bg-slate-900/90 border border-sky-400/50 backdrop-blur-md px-4 py-1.5 rounded-2xl shadow-xl flex items-center gap-3">
+        <div className="bg-[#14171e]/95 border border-[#0e86ff]/60 px-4 py-1.5 rounded-xl shadow-xl flex items-center gap-3">
           <span className="text-lg">⚔️</span>
           <div>
             <h3 className="font-black text-sm text-sky-200 tracking-wide">
-              {status === 'victory'
+              {status === 'intro'
+                ? `🎬 ${companionName} & Player Enter the Arena!`
+                : status === 'victory'
                 ? '🏆 Battle Victory!'
                 : status === 'fled'
                 ? '💨 Escaped Encounter'
@@ -106,7 +110,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
 
         <button
           onClick={() => setIsMinimized(!isMinimized)}
-          className="bg-slate-900/90 border border-slate-700 hover:border-sky-400 text-sky-300 p-2.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl shadow-lg backdrop-blur-md transition cursor-pointer"
+          className="bg-[#14171e]/95 border border-[#2a313d] hover:border-[#0e86ff] text-sky-300 p-2.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl shadow-lg transition cursor-pointer"
           title={isMinimized ? 'Expand Battle HUD' : 'Minimize Battle HUD'}
         >
           {isMinimized ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
@@ -116,7 +120,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
       {/* Opponent Status Card (Top Right - Classic Pokemon placement) */}
       {!isMinimized && (
         <div className="pointer-events-auto self-end max-w-xs w-full mr-1 sm:mr-6 mt-2 animate-in slide-in-from-top-4 duration-300">
-          <div className="bg-slate-950/85 border-2 border-rose-500/50 rounded-2xl p-3 shadow-2xl backdrop-blur-md">
+          <div className="bg-[#14171e]/95 border-2 border-rose-500/50 rounded-xl p-3 shadow-2xl">
             <div className="flex items-center justify-between mb-1.5">
               <span className="font-bold text-rose-300 text-sm truncate">{enemy.name}</span>
               <div className="flex items-center gap-1.5">
@@ -162,7 +166,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
       )}
 
       {/* 1. Player HP/Level Panel Anchored in 3D over the Orca (Replaces generic nametag) */}
-      {!isMinimized && (
+      {!isMinimized && status !== 'intro' && (
         <div
           className="pointer-events-auto transition-all duration-75 ease-out select-none"
           style={
@@ -183,7 +187,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
                 }
           }
         >
-          <div className="relative bg-slate-950/90 border-2 border-sky-400/80 rounded-xl px-2.5 py-1.5 shadow-2xl backdrop-blur-md min-w-[170px] max-w-[210px]">
+          <div className="relative bg-[#14171e]/95 border-2 border-[#0e86ff]/80 rounded-xl px-2.5 py-1.5 shadow-2xl min-w-[170px] max-w-[210px]">
             {/* Name & Level */}
             <div className="flex items-center justify-between mb-1 gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -233,7 +237,7 @@ export const BattleModal: React.FC<BattleModalProps> = ({
       {/* 2. Compact Bottom-Right Battle Action Menu (Significantly reduced footprint for 3D visibility) */}
       {!isMinimized && (
         <div className="fixed bottom-3 right-3 sm:bottom-4 sm:right-5 pointer-events-auto z-40 max-w-[280px] sm:max-w-[310px] w-[calc(100vw-24px)] animate-in slide-in-from-bottom-2 duration-200">
-          <div className="bg-slate-950/90 border border-slate-700/80 rounded-2xl p-2.5 shadow-2xl backdrop-blur-md">
+          <div className="bg-[#14171e]/95 border border-[#2a313d] rounded-xl p-2.5 shadow-2xl">
             {/* Compact Live Battle Log Stream */}
             <div className="bg-slate-950/90 rounded-lg px-2 py-1 h-8 sm:h-9 overflow-y-auto border border-slate-800/80 mb-2 space-y-0.5">
               {log.slice(-2).map((line, idx) => (
@@ -244,6 +248,26 @@ export const BattleModal: React.FC<BattleModalProps> = ({
             </div>
 
             {/* Action Buttons */}
+            {status === 'intro' && (
+              <div className="py-2 px-1 flex flex-col gap-2 items-center text-center">
+                <div className="text-[11px] font-bold text-sky-300 animate-pulse flex items-center gap-1.5">
+                  <Sparkles size={13} className="text-amber-300" />
+                  <span>{companionName} is presenting itself for battle...</span>
+                </div>
+                {onSkipIntro && (
+                  <button
+                    onClick={() => {
+                      soundManager.playClick();
+                      onSkipIntro();
+                    }}
+                    className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-200 cursor-pointer transition"
+                  >
+                    Skip Intro ⏭️
+                  </button>
+                )}
+              </div>
+            )}
+
             {status === 'player_turn' && (
               <div className="space-y-1.5">
                 <div className="grid grid-cols-4 gap-1.5">

@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Sparkles,
   Check,
+  Layers,
 } from 'lucide-react';
 
 export interface WorldArchitectOverlayProps {
@@ -79,62 +80,61 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
   if (!isActive) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-2 sm:bottom-6 z-40 flex flex-col items-center pointer-events-none px-2 sm:px-4 select-none animate-in fade-in slide-in-from-bottom-4 duration-300">
-      {/* Top Banner Guide with Reset & Recommended Placement Buttons */}
-      <div className="pointer-events-auto mb-2 sm:mb-3 bg-slate-950/90 backdrop-blur-md border border-cyan-500/50 rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 text-white shadow-2xl flex flex-wrap items-center justify-between gap-2 sm:gap-3 max-w-3xl w-full">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/40 text-sm sm:text-base shrink-0">
-            🏗️
+    <div className="fixed inset-x-0 bottom-2 sm:bottom-5 z-40 flex flex-col items-center pointer-events-none px-2 sm:px-4 select-none animate-in fade-in slide-in-from-bottom-4 duration-200">
+      {/* UE5 Actor Placement Header Toolbar */}
+      <div className="pointer-events-auto mb-2 bg-[#12151b]/95 border border-[#2a313d] rounded-lg px-3 py-1.5 text-slate-100 shadow-2xl flex flex-wrap items-center justify-between gap-2 max-w-4xl w-full">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-7 h-7 rounded-md bg-[#0e86ff]/15 text-[#0e86ff] flex items-center justify-center border border-[#0e86ff]/40 shrink-0">
+            <Layers size={15} />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-bold text-xs sm:text-sm text-cyan-300">Seabed World Architect</span>
-              <span className="bg-cyan-950 text-cyan-400 border border-cyan-500/40 text-[10px] px-2 py-0.5 rounded-full font-semibold">
-                {placedCount} placed
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-ue-display font-bold text-xs sm:text-sm tracking-wide uppercase text-slate-100">
+                Actor Placement Mode
+              </span>
+              <span className="bg-[#1c2028] text-[#38a3ff] border border-[#2a313d] text-[10px] px-2 py-0.5 rounded font-ue-mono font-semibold">
+                ACTORS: {placedCount}
               </span>
             </div>
             <p className="hidden sm:block text-[11px] text-slate-400">
-              Hover over seabed or floating shapes. Click to snap-place, right-click to bulldoze.
+              Click seabed to snap-place actors · Right-click to remove · [R] Rotate · [G] Grid Snap
             </p>
           </div>
         </div>
 
-        {/* Action Buttons in Banner */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Recommended Placement Button */}
+        {/* Action Buttons */}
+        <div className="flex items-center gap-1.5">
           <button
             onClick={() => {
               soundManager.playClick();
               setShowRecommendedModal(true);
             }}
-            className="flex items-center gap-1 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-bold text-[11px] sm:text-xs px-2.5 sm:px-3 py-1.5 min-h-[36px] rounded-xl shadow-lg transition-all hover:scale-105 active:scale-95 cursor-pointer"
+            className="flex items-center gap-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] sm:text-xs px-2.5 py-1.5 min-h-[34px] rounded-md transition cursor-pointer"
             title="Auto-arrange recommended layout with villas, kelp, reefs & gems"
           >
-            <Sparkles size={13} className="text-slate-950" />
-            <span>Recommended</span>
+            <Sparkles size={13} />
+            <span>Presets</span>
           </button>
 
-          {/* Reset / Start Over Button */}
           <button
             onClick={() => {
               soundManager.playClick();
               setShowResetModal(true);
             }}
-            className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-[11px] sm:text-xs px-2.5 py-1.5 min-h-[36px] rounded-xl transition-all cursor-pointer"
+            className="flex items-center gap-1 bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-slate-200 hover:text-white font-semibold text-[11px] sm:text-xs px-2.5 py-1.5 min-h-[34px] rounded-md transition cursor-pointer"
             title="Reset seabed or start completely over"
           >
             <RotateCcw size={13} />
-            <span className="hidden sm:inline">Reset / Start Over</span>
+            <span className="hidden sm:inline">Reset Level</span>
             <span className="sm:hidden">Reset</span>
           </button>
 
-          {/* Done Button */}
           <button
             onClick={() => {
               soundManager.playClick();
               onClose();
             }}
-            className="flex items-center gap-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] sm:text-xs px-3 py-1.5 min-h-[36px] rounded-xl transition-all shadow-lg cursor-pointer"
+            className="flex items-center gap-1 bg-[#0e86ff] hover:bg-[#1e93ff] text-white font-bold text-[11px] sm:text-xs px-3 py-1.5 min-h-[34px] rounded-md transition cursor-pointer"
           >
             <Check size={14} />
             <span>Done</span>
@@ -142,10 +142,10 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
         </div>
       </div>
 
-      {/* Main Snap-Placement Palette Dock */}
-      <div className="pointer-events-auto bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-1.5 sm:p-2 text-white shadow-2xl flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-4xl w-full sm:w-auto">
-        {/* Object Selector Pills (Scrollable & Bigger) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 scrollbar-thin scrollbar-thumb-cyan-500/30">
+      {/* Main Actor & Transform Palette Dock */}
+      <div className="pointer-events-auto bg-[#15181e]/95 border border-[#2a313d] rounded-xl p-1.5 sm:p-2 text-slate-100 shadow-2xl flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 max-w-4xl w-full sm:w-auto">
+        {/* Actor Class Selector */}
+        <div className="flex items-center gap-1 overflow-x-auto max-w-full p-1 rounded-lg bg-[#0d1016] border border-[#232934] no-scrollbar">
           {OBJECT_PALETTE.map((item) => {
             const isSelected = activeItemType === item.type && !isRemoveMode;
             return (
@@ -156,23 +156,23 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
                   if (isRemoveMode) onToggleRemoveMode();
                   onSelectItemType(item.type);
                 }}
-                className={`flex items-center gap-2 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap border ${
+                className={`flex items-center gap-1.5 h-9 px-3 rounded-md text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap border ${
                   isSelected
-                    ? 'bg-cyan-600 text-white border-cyan-400 shadow-md ring-2 ring-cyan-400/40 scale-[1.02]'
-                    : 'bg-slate-900/80 text-slate-300 hover:text-white hover:bg-slate-800 border-slate-800'
+                    ? 'bg-[#0e86ff] text-white border-[#4da6ff]'
+                    : 'bg-[#181c24] text-slate-300 hover:text-white hover:bg-[#202631] border-[#2a313d]'
                 }`}
                 title={item.desc}
               >
-                <span className="text-base">{item.icon}</span>
+                <span className="text-sm">{item.icon}</span>
                 <span>{item.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Gem Subtype Selector (if gem selected) */}
+        {/* Gem Subtype Selector */}
         {activeItemType === 'gem' && !isRemoveMode && (
-          <div className="flex items-center gap-1.5 bg-slate-950/80 p-1.5 rounded-xl border border-purple-500/30 overflow-x-auto">
+          <div className="flex items-center gap-1 bg-[#0d1016] p-1 rounded-lg border border-[#2a313d] overflow-x-auto">
             {(['topaz', 'quartz', 'ruby', 'sapphire', 'amethyst'] as const).map((gem) => (
               <button
                 key={gem}
@@ -180,9 +180,9 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
                   soundManager.playClick();
                   onSelectGemType(gem);
                 }}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs uppercase font-bold transition-transform cursor-pointer shrink-0 ${
+                className={`w-8 h-8 rounded-md flex items-center justify-center text-xs font-bold transition cursor-pointer shrink-0 ${
                   GEM_COLORS[gem]
-                } ${activeGemType === gem ? 'ring-2 ring-white scale-110 shadow-md' : 'opacity-70 hover:opacity-100'}`}
+                } ${activeGemType === gem ? 'ring-2 ring-white scale-105' : 'opacity-70 hover:opacity-100'}`}
                 title={`${gem} ore`}
               >
                 💎
@@ -191,199 +191,166 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
           </div>
         )}
 
-        {/* Separator */}
-        <div className="h-7 w-px bg-slate-700/80 mx-0.5 hidden sm:block" />
+        <div className="h-6 w-px bg-[#2a313d] mx-0.5 hidden sm:block" />
 
-        {/* Control Tools */}
-        <div className="flex items-center gap-2 overflow-x-auto">
-          {/* Rotate Tool */}
+        {/* Transform & Snap Tools */}
+        <div className="flex items-center gap-1.5 overflow-x-auto">
           <button
             onClick={() => {
               soundManager.playClick();
               onRotate();
             }}
-            className="flex items-center gap-1.5 h-10 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs sm:text-sm font-bold text-cyan-300 transition-colors cursor-pointer shrink-0"
+            className="flex items-center gap-1.5 h-9 px-2.5 bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] rounded-md text-xs font-ue-mono font-semibold text-[#38a3ff] transition cursor-pointer shrink-0"
             title="Rotate object by 45° (Press R)"
           >
-            <RotateCw size={14} />
+            <RotateCw size={13} />
             <span>{currentRotationDeg}°</span>
           </button>
 
-          {/* Grid Snap Toggle */}
           <button
             onClick={() => {
               soundManager.playClick();
               onToggleSnap();
             }}
-            className={`flex items-center gap-1.5 h-10 px-3 rounded-xl text-xs sm:text-sm font-bold border transition-colors cursor-pointer shrink-0 ${
+            className={`flex items-center gap-1.5 h-9 px-2.5 rounded-md text-xs font-ue-mono font-semibold border transition cursor-pointer shrink-0 ${
               isSnapEnabled
-                ? 'bg-cyan-950/70 border-cyan-500/50 text-cyan-300'
-                : 'bg-slate-800 border-slate-700 text-slate-400'
+                ? 'bg-[#0e86ff]/20 border-[#0e86ff]/60 text-[#60b5ff]'
+                : 'bg-[#1c2028] border-[#2a313d] text-slate-400 hover:text-slate-200'
             }`}
             title="Toggle Seabed Grid Snapping (Press G)"
           >
-            <Grid size={14} />
-            <span>{isSnapEnabled ? 'Snap: 4m' : 'Free Place'}</span>
+            <Grid size={13} />
+            <span>{isSnapEnabled ? 'SNAP 4m' : 'FREE'}</span>
           </button>
 
-          {/* Bulldoze / Remove Tool */}
           <button
             onClick={() => {
               soundManager.playClick();
               onToggleRemoveMode();
             }}
-            className={`flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-bold border transition-colors cursor-pointer shrink-0 ${
+            className={`flex items-center gap-1.5 h-9 px-3 rounded-md text-xs font-semibold border transition cursor-pointer shrink-0 ${
               isRemoveMode
-                ? 'bg-rose-600 border-rose-500 text-white shadow-md'
-                : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-rose-300'
+                ? 'bg-rose-600 border-rose-400 text-white'
+                : 'bg-[#1c2028] hover:bg-[#252b36] border-[#2a313d] text-rose-300'
             }`}
             title="Bulldoze / Pick up placed objects"
           >
-            <Trash2 size={14} />
-            <span>{isRemoveMode ? 'Bulldozing' : 'Remove'}</span>
+            <Trash2 size={13} />
+            <span>{isRemoveMode ? 'Deleting' : 'Remove'}</span>
           </button>
 
-          {/* Quick Recommended Placement button in dock */}
-          <button
-            onClick={() => {
-              soundManager.playClick();
-              setShowRecommendedModal(true);
-            }}
-            className="flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-xs sm:text-sm font-bold bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 transition-colors cursor-pointer shrink-0"
-            title="Recommended Placement"
-          >
-            <Sparkles size={14} />
-            <span>Recommended</span>
-          </button>
-
-          {/* Save / Load States button in dock */}
           {onOpenSaveManager && (
             <button
               onClick={() => {
                 soundManager.playClick();
                 onOpenSaveManager();
               }}
-              className="flex items-center gap-1.5 h-10 px-3.5 bg-sky-950/70 hover:bg-sky-900/80 border border-sky-500/40 rounded-xl text-sky-300 hover:text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0 shadow-sm"
+              className="flex items-center gap-1.5 h-9 px-3 bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] rounded-md text-slate-200 hover:text-white text-xs font-semibold transition cursor-pointer shrink-0"
               title="Save, load states, or download JSON backup"
             >
               <span>💾</span>
               <span>Save/Load</span>
             </button>
           )}
-
-          {/* Quick Reset / Start Over button in dock */}
-          <button
-            onClick={() => {
-              soundManager.playClick();
-              setShowResetModal(true);
-            }}
-            className="flex items-center gap-1.5 h-10 px-3.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-slate-300 hover:text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
-            title="Reset to starter or start over"
-          >
-            <RotateCcw size={14} />
-            <span>Reset</span>
-          </button>
         </div>
       </div>
 
-      {/* In-UI Reset / Start Over Modal Dialog */}
+      {/* Reset Level Modal */}
       {showResetModal && (
-        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-slate-900/95 border-2 border-cyan-500/80 rounded-3xl p-5 text-white shadow-2xl flex flex-col gap-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/40 text-base">
+        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 animate-in fade-in duration-150">
+          <div className="w-full max-w-md bg-[#14171e] border border-[#2e3646] rounded-xl p-5 text-slate-100 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-[#2a313d] pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-md bg-[#0e86ff]/15 text-[#0e86ff] flex items-center justify-center border border-[#0e86ff]/40 text-base">
                   ↺
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-cyan-200">Reset Build Mode</h3>
-                  <p className="text-[11px] text-slate-400">Choose how you want to reset your underwater cove</p>
+                  <h3 className="font-ue-display font-bold text-sm uppercase tracking-wide text-slate-100">
+                    Reset Level Actors
+                  </h3>
+                  <p className="text-[11px] text-slate-400">Choose how to reset your underwater cove</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowResetModal(false)}
-                className="w-7 h-7 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition cursor-pointer"
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-white hover:bg-[#1c2028] flex items-center justify-center transition cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="flex flex-col gap-2.5">
-              {/* Option 1: Start completely over (Blank Canvas) */}
+            <div className="flex flex-col gap-2">
               <button
                 onClick={() => {
                   soundManager.playBubble();
                   setShowResetModal(false);
                   onClearAll();
                 }}
-                className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/80 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/50 transition-all text-left group cursor-pointer"
+                className="flex items-start gap-3 p-3 rounded-lg bg-[#0d1016] hover:bg-rose-950/35 border border-[#2a313d] hover:border-rose-500/60 transition text-left cursor-pointer"
               >
-                <div className="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center border border-rose-500/30 shrink-0 text-base group-hover:scale-105 transition-transform">
+                <div className="w-9 h-9 rounded-md bg-rose-500/15 text-rose-300 flex items-center justify-center border border-rose-500/30 shrink-0 text-base">
                   🧹
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
+                  <div className="text-xs font-bold text-rose-300 flex items-center gap-2">
                     <span>Start Over (Blank Canvas)</span>
-                    <span className="text-[9px] bg-rose-950 text-rose-400 px-1.5 py-0.2 rounded-full border border-rose-800/40 font-mono">
-                      0 Items
+                    <span className="text-[9px] bg-rose-950/80 text-rose-300 px-1.5 py-0.5 rounded border border-rose-800/50 font-ue-mono">
+                      0 ACTORS
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Clear all placed scenery, villas, and reefs from the seabed so you can build completely fresh from scratch.
+                    Clear all placed scenery, villas, and reefs so you can build fresh from scratch.
                   </p>
                 </div>
               </button>
 
-              {/* Option 2: Reset to default starter layout */}
               <button
                 onClick={() => {
                   soundManager.playClick();
                   setShowResetModal(false);
                   onResetDefaultLayout();
                 }}
-                className="flex items-start gap-3 p-3 rounded-2xl bg-slate-950/80 hover:bg-cyan-950/40 border border-slate-800 hover:border-cyan-500/50 transition-all text-left group cursor-pointer"
+                className="flex items-start gap-3 p-3 rounded-lg bg-[#0d1016] hover:bg-[#0e86ff]/15 border border-[#2a313d] hover:border-[#0e86ff]/60 transition text-left cursor-pointer"
               >
-                <div className="w-9 h-9 rounded-xl bg-cyan-500/20 text-cyan-300 flex items-center justify-center border border-cyan-500/30 shrink-0 text-base group-hover:scale-105 transition-transform">
+                <div className="w-9 h-9 rounded-md bg-[#0e86ff]/15 text-[#60b5ff] flex items-center justify-center border border-[#0e86ff]/30 shrink-0 text-base">
                   🏝️
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                  <div className="text-xs font-bold text-[#60b5ff] flex items-center gap-2">
                     <span>Reset to Starter Cove</span>
-                    <span className="text-[9px] bg-cyan-950 text-cyan-400 px-1.5 py-0.2 rounded-full border border-cyan-800/40 font-mono">
-                      Default
+                    <span className="text-[9px] bg-[#1c2028] text-slate-300 px-1.5 py-0.5 rounded border border-[#2a313d] font-ue-mono">
+                      DEFAULT
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Restore the starter cove with 2 shell villas (Nautilus Haven & Coral Villa), starter kelp, and reefs.
+                    Restore the starter cove with 2 shell villas, starter kelp, and reefs.
                   </p>
                 </div>
               </button>
 
-              {/* Option 3: Apply recommended placement */}
               <button
                 onClick={() => {
                   setShowResetModal(false);
                   setShowRecommendedModal(true);
                 }}
-                className="flex items-start gap-3 p-3 rounded-2xl bg-gradient-to-r from-amber-500/15 to-purple-500/15 hover:from-amber-500/25 hover:to-purple-500/25 border border-amber-400/40 hover:border-amber-400/70 transition-all text-left group cursor-pointer"
+                className="flex items-start gap-3 p-3 rounded-lg bg-[#0d1016] hover:bg-amber-500/15 border border-[#2a313d] hover:border-amber-400/60 transition text-left cursor-pointer"
               >
-                <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center border border-amber-500/40 shrink-0 text-base group-hover:scale-105 transition-transform">
+                <div className="w-9 h-9 rounded-md bg-amber-500/15 text-amber-300 flex items-center justify-center border border-amber-500/30 shrink-0 text-base">
                   ✨
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <div className="text-xs font-bold text-amber-300 flex items-center gap-2">
                     <span>Apply Recommended Placement</span>
-                    <span className="text-[9px] bg-amber-950 text-amber-300 px-1.5 py-0.2 rounded-full border border-amber-800/40 font-mono">
-                      Curated
+                    <span className="text-[9px] bg-amber-950/70 text-amber-300 px-1.5 py-0.5 rounded border border-amber-700/40 font-ue-mono">
+                      CURATED
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Instantly snap villas onto floating platforms, kelp forest borders, coral gardens, and gem nodes.
+                    Snap villas onto floating platforms, kelp borders, coral gardens, and gem nodes.
                   </p>
                 </div>
               </button>
 
-              {/* Option 4: Open Save & Load Manager */}
               {onOpenSaveManager && (
                 <button
                   onClick={() => {
@@ -391,30 +358,30 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
                     setShowResetModal(false);
                     onOpenSaveManager();
                   }}
-                  className="flex items-start gap-3 p-3 rounded-2xl bg-sky-950/30 hover:bg-sky-950/60 border border-sky-500/40 hover:border-sky-400/70 transition-all text-left group cursor-pointer"
+                  className="flex items-start gap-3 p-3 rounded-lg bg-[#0d1016] hover:bg-[#1c2028] border border-[#2a313d] hover:border-slate-500 transition text-left cursor-pointer"
                 >
-                  <div className="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center border border-sky-500/40 shrink-0 text-base group-hover:scale-105 transition-transform">
+                  <div className="w-9 h-9 rounded-md bg-[#1c2028] text-slate-200 flex items-center justify-center border border-[#2a313d] shrink-0 text-base">
                     💾
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
-                      <span>Save / Load States & Backup Files</span>
-                      <span className="text-[9px] bg-sky-950 text-sky-400 px-1.5 py-0.2 rounded-full border border-sky-800/40 font-mono">
-                        Slots
+                    <div className="text-xs font-bold text-slate-200 flex items-center gap-2">
+                      <span>Save / Load States & Backups</span>
+                      <span className="text-[9px] bg-[#1c2028] text-slate-400 px-1.5 py-0.5 rounded border border-[#2a313d] font-ue-mono">
+                        SLOTS
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Save your current cove layout before clearing, load previous save slots, or import .json files.
+                      Save your current cove layout before clearing, load previous slots, or import .json files.
                     </p>
                   </div>
                 </button>
               )}
             </div>
 
-            <div className="flex justify-end pt-2 border-t border-slate-800">
+            <div className="flex justify-end pt-2 border-t border-[#2a313d]">
               <button
                 onClick={() => setShowResetModal(false)}
-                className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
+                className="px-4 py-1.5 rounded-md bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-slate-300 text-xs font-semibold transition cursor-pointer"
               >
                 Cancel
               </button>
@@ -423,49 +390,51 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
         </div>
       )}
 
-      {/* In-UI Recommended Placement Themes Modal */}
+      {/* Recommended Placement Presets Modal */}
       {showRecommendedModal && (
-        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-slate-900/95 border-2 border-amber-400/70 rounded-3xl p-5 text-white shadow-2xl flex flex-col gap-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-400/40 text-base">
+        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 animate-in fade-in duration-150">
+          <div className="w-full max-w-lg bg-[#14171e] border border-[#2e3646] rounded-xl p-5 text-slate-100 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-[#2a313d] pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-md bg-amber-500/15 text-amber-300 flex items-center justify-center border border-amber-400/40 text-base">
                   ✨
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-amber-200">Recommended Underwater Placements</h3>
-                  <p className="text-[11px] text-slate-400">Choose a professionally arranged seabed & platform layout</p>
+                  <h3 className="font-ue-display font-bold text-sm uppercase tracking-wide text-slate-100">
+                    Recommended Level Layouts
+                  </h3>
+                  <p className="text-[11px] text-slate-400">Apply a curated seabed & platform layout preset</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowRecommendedModal(false)}
-                className="w-7 h-7 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition cursor-pointer"
+                className="w-7 h-7 rounded-md text-slate-400 hover:text-white hover:bg-[#1c2028] flex items-center justify-center transition cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5">
+            <div className="grid grid-cols-1 gap-2">
               {RECOMMENDED_PRESETS_META.map((preset) => (
                 <div
                   key={preset.id}
-                  className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 hover:border-amber-400/50 transition-all flex items-center justify-between gap-3 group"
+                  className="p-3 rounded-lg bg-[#0d1016] border border-[#2a313d] hover:border-amber-400/50 transition flex items-center justify-between gap-3"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="w-10 h-10 rounded-md bg-[#181c24] border border-[#2a313d] flex items-center justify-center text-xl shrink-0">
                       {preset.icon}
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-xs text-white">{preset.name}</span>
-                        <span className="text-[9px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30 px-1.5 py-0.2 rounded-full">
+                        <span className="text-[9px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-400/30 px-1.5 py-0.5 rounded">
                           {preset.badge}
                         </span>
-                        <span className="text-[9px] font-mono text-slate-400">
-                          {preset.itemCount} items
+                        <span className="text-[9px] font-ue-mono text-slate-400">
+                          {preset.itemCount} actors
                         </span>
                       </div>
-                      <p className="text-[10px] text-cyan-300 font-medium mt-0.5">{preset.tagline}</p>
+                      <p className="text-[10px] text-[#38a3ff] font-medium mt-0.5">{preset.tagline}</p>
                       <p className="text-[11px] text-slate-400 mt-1 leading-snug">{preset.description}</p>
                     </div>
                   </div>
@@ -476,19 +445,19 @@ export const WorldArchitectOverlay: React.FC<WorldArchitectOverlayProps> = ({
                       setShowRecommendedModal(false);
                       onApplyRecommendedPlacement?.(preset.id);
                     }}
-                    className="shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-bold text-xs transition shadow-md hover:scale-105 active:scale-95 cursor-pointer whitespace-nowrap"
+                    className="shrink-0 px-3 py-2 rounded-md bg-[#0e86ff] hover:bg-[#1e93ff] text-white font-bold text-xs transition cursor-pointer whitespace-nowrap"
                   >
-                    Apply Layout
+                    Apply
                   </button>
                 </div>
               ))}
             </div>
 
-            <div className="flex justify-between items-center pt-2 border-t border-slate-800 text-[11px] text-slate-400">
-              <span>💡 You can freely edit, rotate, or add more objects after applying.</span>
+            <div className="flex justify-between items-center pt-2 border-t border-[#2a313d] text-[11px] text-slate-400">
+              <span>You can edit, rotate, or add objects after applying.</span>
               <button
                 onClick={() => setShowRecommendedModal(false)}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
+                className="px-3.5 py-1.5 rounded-md bg-[#1c2028] hover:bg-[#252b36] border border-[#2a313d] text-slate-300 text-xs font-semibold transition cursor-pointer"
               >
                 Close
               </button>

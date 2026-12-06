@@ -15,6 +15,7 @@ import { organicAudioController } from './organicAudioController';
 class SoundManager {
   private ctx: AudioContext | null = null;
   private muted: boolean = false;
+  private animalsMuted: boolean = false;
   private ambientGain: GainNode | null = null;
   private ambientOscs: (OscillatorNode | AudioBufferSourceNode)[] = [];
   private ambientActive: boolean = false;
@@ -95,7 +96,7 @@ class SoundManager {
   }
 
   private playBakedWhaleCry(emotion: CryEmotion): boolean {
-    if (this.muted) return false;
+    if (this.muted || this.animalsMuted) return false;
     this.initCtx();
     if (!this.ctx) return false;
 
@@ -176,8 +177,8 @@ class SoundManager {
   public setMuted(muted: boolean) {
     this.muted = muted;
     setCustomAudioMuted(muted);
-    setCustomCryMuted(muted);
-    organicAudioController.setMuted(muted);
+    setCustomCryMuted(muted || this.animalsMuted);
+    organicAudioController.setMuted(muted || this.animalsMuted);
     if (this.ambientGain) {
       this.ambientGain.gain.value = muted ? 0 : 0.12;
     }
@@ -185,6 +186,16 @@ class SoundManager {
 
   public getMuted() {
     return this.muted;
+  }
+
+  public setAnimalsMuted(muted: boolean) {
+    this.animalsMuted = muted;
+    setCustomCryMuted(this.muted || muted);
+    organicAudioController.setMuted(this.muted || muted);
+  }
+
+  public getAnimalsMuted() {
+    return this.animalsMuted;
   }
 
   public isAmbientMusicPlaying() {
@@ -701,7 +712,7 @@ class SoundManager {
   }
 
   public playWhaleChirp() {
-    if (this.muted) return;
+    if (this.muted || this.animalsMuted) return;
     if (playCustomCryIfAvailable('cute')) return;
     if (this.playBakedWhaleCry('cute')) return;
     this.initCtx();
@@ -739,7 +750,7 @@ class SoundManager {
   }
 
   public playHappyWhaleCry() {
-    if (this.muted) return;
+    if (this.muted || this.animalsMuted) return;
     if (playCustomCryIfAvailable('happy')) return;
     if (this.playBakedWhaleCry('happy')) return;
     this.initCtx();
@@ -797,14 +808,14 @@ class SoundManager {
   }
 
   public playCuteCry() {
-    if (this.muted) return;
+    if (this.muted || this.animalsMuted) return;
     if (playCustomCryIfAvailable('cute')) return;
     if (this.playBakedWhaleCry('cute')) return;
     this.playWhaleChirp();
   }
 
   public playFightingCry() {
-    if (this.muted) return;
+    if (this.muted || this.animalsMuted) return;
     if (playCustomCryIfAvailable('fighting')) return;
     if (this.playBakedWhaleCry('fighting')) return;
     this.initCtx();
@@ -831,14 +842,14 @@ class SoundManager {
   }
 
   public playVictoryCry() {
-    if (this.muted) return;
+    if (this.muted || this.animalsMuted) return;
     if (playCustomCryIfAvailable('victory')) return;
     if (this.playBakedWhaleCry('victory')) return;
     this.playCatchSuccess();
   }
 
   public playAngryCry() {
-    if (this.muted) return;
+    if (this.muted || this.animalsMuted) return;
     if (playCustomCryIfAvailable('angry')) return;
     if (this.playBakedWhaleCry('angry')) return;
     this.initCtx();
@@ -869,7 +880,7 @@ class SoundManager {
   }
 
   public playSadCry() {
-    if (this.muted) return;
+    if (this.muted || this.animalsMuted) return;
     if (playCustomCryIfAvailable('sad')) return;
     if (this.playBakedWhaleCry('sad')) return;
     this.initCtx();
@@ -895,7 +906,7 @@ class SoundManager {
   }
 
   public playKOCry() {
-    if (this.muted) return;
+    if (this.muted || this.animalsMuted) return;
     if (playCustomCryIfAvailable('ko')) return;
     if (this.playBakedWhaleCry('ko')) return;
     this.initCtx();
@@ -945,7 +956,7 @@ class SoundManager {
   }
 
   public async playBakedCryAsync(emotion: CryEmotion = 'cute'): Promise<void> {
-    if (this.muted) return;
+    if (this.muted || this.animalsMuted) return;
     if (playCustomCryIfAvailable(emotion)) return;
     this.initCtx();
     if (this.ctx && this.ctx.state === 'suspended') {

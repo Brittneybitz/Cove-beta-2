@@ -251,3 +251,16 @@ export interface PostCatchData {
   creature: WildCreatureData;
   defaultName: string;
 }
+
+export type ViewportRenderMode = 'lit' | 'unlit' | 'wireframe';
+export type GraphicsQualityPreset = 'cinematic' | 'high' | 'performance';
+
+export interface ViewportStats {
+  fps: number;
+  frameMs: number;
+  drawCalls: number;
+  triangles: number;
+  actorCount: number;
+  cameraPos: { x: number; y: number; z: number };
+  isSoftwareGl: boolean;
+}

@@ -2,10 +2,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CustomModelConfig, ModelTarget } from '../services/customModelStorage';
-import { createNameplate, CreatureRig } from './models';
+import { createNameplate, CreatureRig, ExplorerBattleCue, ExplorerDiverRig } from './models';
 import { CreatureType } from '../types/game';
 
 const gltfLoader = new GLTFLoader();
+const gltfAnimationsMap = new WeakMap<THREE.Object3D, THREE.AnimationClip[]>();
+
+function safeCloneModelScene(modelScene: THREE.Group): THREE.Group {
+  try {
+    return SkeletonUtils.clone(modelScene) as THREE.Group;
+  } catch (err) {
+    console.warn('[customModelLoader] SkeletonUtils.clone failed, using Object3D.clone fallback:', err);
+    return modelScene.clone(true) as THREE.Group;
+  }
+}
 
 export interface LoadedCustomRig extends CreatureRig {
   mixer?: THREE.AnimationMixer;
@@ -30,31 +40,43 @@ export function sanitizeAndFixModelMaterials(root: THREE.Object3D, customSkinTex
         if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
       }
 
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      materials.forEach((mat) => {
-        if (!mat) return;
-        const m = mat as any;
-        m.visible = true;
-        // Fix exported 0-opacity glitches on custom GLBs
-        if (m.transparent && typeof m.opacity === 'number' && m.opacity <= 0.05) {
-          m.opacity = 1.0;
-          m.transparent = false;
-        }
-        // Keep thin/single-sided custom fins visible from all camera angles
-        m.side = THREE.DoubleSide;
-        // Prevent completely pitch-black metallic silhouettes if an untextured dark mesh has metalness=1
-        if (typeof m.metalness === 'number' && m.metalness > 0.85 && m.color && m.color.getHex() === 0 && !m.map) {
-          m.metalness = 0.35;
-        }
+      if (mesh.material) {
+        // Clone materials per instance so per-fish / per-creature skins never bleed across clones
+        const clonedMaterials = Array.isArray(mesh.material)
+          ? mesh.material.map((mat) => (mat ? mat.clone() : mat))
+          : mesh.material.clone();
+        mesh.material = clonedMaterials as any;
 
-        // Only apply custom skin texture if explicitly provided by the user
-        if (customSkinTexture) {
-          m.map = customSkinTexture;
-          customSkinTexture.colorSpace = THREE.SRGBColorSpace;
-          customSkinTexture.needsUpdate = true;
-        }
-        m.needsUpdate = true;
-      });
+        const materials = Array.isArray(clonedMaterials) ? clonedMaterials : [clonedMaterials];
+        materials.forEach((mat) => {
+          if (!mat) return;
+          const m = mat as any;
+          m.visible = true;
+          // Fix exported 0-opacity glitches on custom GLBs
+          if (m.transparent && typeof m.opacity === 'number' && m.opacity <= 0.05) {
+            m.opacity = 1.0;
+            m.transparent = false;
+          }
+          // Keep thin/single-sided custom fins visible from all camera angles
+          m.side = THREE.DoubleSide;
+          // Prevent completely pitch-black metallic silhouettes if an untextured dark mesh has metalness=1
+          if (typeof m.metalness === 'number' && m.metalness > 0.85 && m.color && m.color.getHex() === 0 && !m.map) {
+            m.metalness = 0.35;
+          }
+
+          // Only apply custom skin texture if explicitly provided by the user
+          if (customSkinTexture) {
+            m.map = customSkinTexture;
+            // Reset tint to white so custom texture renders in true colors instead of being tinted
+            if (m.color && typeof m.color.setHex === 'function') {
+              m.color.setHex(0xffffff);
+            }
+            customSkinTexture.colorSpace = THREE.SRGBColorSpace;
+            customSkinTexture.needsUpdate = true;
+          }
+          m.needsUpdate = true;
+        });
+      }
     }
   });
 }
@@ -109,6 +131,9 @@ export async function parseGLTFBuffer(buffer: ArrayBuffer): Promise<THREE.Group>
       '',
       (gltf) => {
         sanitizeAndFixModelMaterials(gltf.scene);
+        if (gltf.animations && gltf.animations.length > 0) {
+          gltfAnimationsMap.set(gltf.scene, gltf.animations);
+        }
         resolve(gltf.scene);
       },
       (error) => {
@@ -124,6 +149,9 @@ export async function loadGLTFUrl(url: string): Promise<THREE.Group> {
       url,
       (gltf) => {
         sanitizeAndFixModelMaterials(gltf.scene);
+        if (gltf.animations && gltf.animations.length > 0) {
+          gltfAnimationsMap.set(gltf.scene, gltf.animations);
+        }
         resolve(gltf.scene);
       },
       undefined,
@@ -189,9 +217,9 @@ function normalizeModelIntoWrapper(
 
   const maxAxis = Math.max(size.x, size.y, size.z);
   const safeMaxAxis = Number.isFinite(maxAxis) && maxAxis > 0.0005 ? maxAxis : targetDim;
-  const clampedUserScale = THREE.MathUtils.clamp(configScale || 1.0, 0.05, 8.0);
+  const clampedUserScale = THREE.MathUtils.clamp(configScale || 1.0, 0.05, 12.0);
   const baseScale = targetDim / safeMaxAxis;
-  const finalScale = THREE.MathUtils.clamp(baseScale * clampedUserScale, 0.0001, 500);
+  const finalScale = THREE.MathUtils.clamp(baseScale * clampedUserScale, 0.0001, 1000);
 
   // Wrap cloned inside scaleGroup so we NEVER overwrite embedded GLTF root scale (e.g. 0.01 cm->m)
   const scaleGroup = new THREE.Group();
@@ -256,8 +284,8 @@ export function buildRigFromCustomModel(
 ): LoadedCustomRig {
   const root = new THREE.Group();
 
-  // Clone scene using SkeletonUtils.clone to properly deep-clone SkinnedMeshes & bones!
-  const cloned = SkeletonUtils.clone(modelScene) as THREE.Group;
+  // Clone scene using SkeletonUtils.clone (with Object3D.clone fallback for non-standard rigs)
+  const cloned = safeCloneModelScene(modelScene);
 
   // Apply materials sanitization and optional skin texture to cloned instance
   sanitizeAndFixModelMaterials(cloned, customSkinTexture);
@@ -274,6 +302,7 @@ export function buildRigFromCustomModel(
     manta: 4.6,
     turtle: 3.2,
     fish: 2.0,
+    player: 2.2,
     house: 5.5,
     kelp: 8.0,
     coral: 4.5,
@@ -293,6 +322,8 @@ export function buildRigFromCustomModel(
     false
   );
 
+  root.userData.bakedUserScale = THREE.MathUtils.clamp(config.scale || 1.0, 0.05, 12.0);
+  root.userData.bakedOffsetY = config.offsetY || 0;
   root.add(modelWrapper);
 
   // Add Nameplate
@@ -345,7 +376,7 @@ export function createCustomWorldMesh(
 ): THREE.Group {
   const root = new THREE.Group();
 
-  const cloned = SkeletonUtils.clone(modelScene) as THREE.Group;
+  const cloned = safeCloneModelScene(modelScene);
   sanitizeAndFixModelMaterials(cloned, customSkinTexture);
 
   const targetDimensionMap: Partial<Record<ModelTarget, number>> = {
@@ -393,15 +424,21 @@ export function createCustomHouseMesh(
   return houseMesh;
 }
 
+export interface FishMeshTransformConfig {
+  scale?: number;
+  offsetY?: number;
+  rotationY?: number;
+}
+
 // Build a custom fish mesh from an uploaded GLB model and optional custom skin texture
 export function createCustomFishMesh(
   modelScene: THREE.Group,
-  config: CustomModelConfig,
+  config: FishMeshTransformConfig,
   customSkinTexture?: THREE.Texture | null
 ): THREE.Group {
   const root = new THREE.Group();
 
-  const cloned = SkeletonUtils.clone(modelScene) as THREE.Group;
+  const cloned = safeCloneModelScene(modelScene);
   sanitizeAndFixModelMaterials(cloned, customSkinTexture);
 
   const { modelWrapper } = normalizeModelIntoWrapper(
@@ -424,4 +461,263 @@ export function createCustomFishMesh(
 
   return root;
 }
+
+// Build a custom Third-Person Seafloor Explorer Player Rig (grounded at y = 0, supports GLTF animations + procedural stride fallback)
+export function buildCustomExplorerRig(
+  modelScene: THREE.Group,
+  config: CustomModelConfig,
+  customSkinTexture?: THREE.Texture | null
+): ExplorerDiverRig {
+  const root = new THREE.Group();
+  root.userData = { isPlayerExplorer: true };
+
+  const cloned = safeCloneModelScene(modelScene);
+  sanitizeAndFixModelMaterials(cloned, customSkinTexture);
+
+  const { modelWrapper, scaledSize } = normalizeModelIntoWrapper(
+    cloned,
+    2.2,
+    config.scale,
+    config.offsetY,
+    config.rotationY,
+    true
+  );
+
+  // Pivot around waist/center height so prone swimming pitches cleanly without sinking under floor
+  const swimCenterY = Math.max(0.45, scaledSize.y * 0.48);
+  modelWrapper.position.y -= swimCenterY;
+  const animPivot = new THREE.Group();
+  animPivot.position.y = swimCenterY;
+  animPivot.add(modelWrapper);
+  root.add(animPivot);
+
+  root.traverse((obj) => {
+    obj.userData.isPlayerExplorer = true;
+    if ((obj as THREE.Mesh).isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
+
+  const clips = gltfAnimationsMap.get(modelScene) || [];
+  let mixer: THREE.AnimationMixer | null = null;
+  let idleAction: THREE.AnimationAction | null = null;
+  let walkAction: THREE.AnimationAction | null = null;
+  let runAction: THREE.AnimationAction | null = null;
+  let jumpAction: THREE.AnimationAction | null = null;
+  let swimAction: THREE.AnimationAction | null = null;
+
+  if (clips.length > 0) {
+    try {
+      mixer = new THREE.AnimationMixer(cloned);
+      const findClip = (re: RegExp) => clips.find((c) => re.test(c.name));
+      const idleClip = findClip(/idle|stand|breath|tpose/i) || clips[0];
+      const walkClip = findClip(/walk|move|stride/i) || clips[0];
+      const runClip = findClip(/run|sprint|dash/i) || walkClip;
+      const jumpClip = findClip(/jump|leap|air|fall|hop/i) || null;
+      const swimClip = findClip(/swim|float|tread|glide|fly|dive/i) || null;
+
+      idleAction = mixer.clipAction(idleClip);
+      walkAction = walkClip === idleClip ? idleAction : mixer.clipAction(walkClip);
+      runAction = runClip === walkClip ? walkAction : runClip === idleClip ? idleAction : mixer.clipAction(runClip);
+      jumpAction = jumpClip ? mixer.clipAction(jumpClip) : null;
+      swimAction = swimClip ? mixer.clipAction(swimClip) : null;
+
+      idleAction.play();
+      idleAction.setEffectiveWeight(1);
+      if (walkAction !== idleAction) {
+        walkAction.play();
+        walkAction.setEffectiveWeight(0);
+      }
+      if (runAction !== walkAction && runAction !== idleAction) {
+        runAction.play();
+        runAction.setEffectiveWeight(0);
+      }
+      if (jumpAction && jumpAction !== idleAction && jumpAction !== walkAction && jumpAction !== runAction) {
+        jumpAction.play();
+        jumpAction.setEffectiveWeight(0);
+      }
+      if (
+        swimAction &&
+        swimAction !== idleAction &&
+        swimAction !== walkAction &&
+        swimAction !== runAction &&
+        swimAction !== jumpAction
+      ) {
+        swimAction.play();
+        swimAction.setEffectiveWeight(0);
+      }
+    } catch {
+      mixer = null;
+      idleAction = null;
+      walkAction = null;
+      runAction = null;
+      jumpAction = null;
+      swimAction = null;
+    }
+  }
+
+  let prevTime = -1;
+  let swimBlend = 0;
+  let swimPhase = 0;
+
+  return {
+    root,
+    updatePose: (
+      walkPhase,
+      moveIntensity,
+      isSprinting,
+      isGrounded,
+      velY,
+      time,
+      isSwimming = false,
+      battleCue: ExplorerBattleCue = 'none'
+    ) => {
+      const dt = prevTime < 0 ? 0.016 : THREE.MathUtils.clamp(time - prevTime, 0.0001, 0.05);
+      prevTime = time;
+      swimBlend = THREE.MathUtils.lerp(swimBlend, isSwimming ? 1 : 0, Math.min(1, dt * 7.5));
+      if (isSwimming || swimBlend > 0.04) {
+        swimPhase += dt * (isSprinting ? 9.5 : moveIntensity > 0.05 ? 6.5 : 3.0);
+      }
+
+      if (battleCue !== 'none') {
+        if (mixer && idleAction && walkAction && runAction) {
+          const activeCueAction = battleCue === 'summon' || battleCue === 'cheer' ? walkAction : idleAction;
+          const uniqueActions = new Set<THREE.AnimationAction>([
+            idleAction,
+            walkAction,
+            runAction,
+            ...(jumpAction ? [jumpAction] : []),
+            ...(swimAction ? [swimAction] : []),
+          ]);
+          uniqueActions.forEach((act) => {
+            const desired = act === activeCueAction ? 1 : 0;
+            act.setEffectiveWeight(THREE.MathUtils.lerp(act.getEffectiveWeight(), desired, Math.min(1, dt * 10)));
+          });
+          activeCueAction.timeScale = battleCue === 'summon' ? 1.35 : battleCue === 'cheer' ? 1.5 : 0.85;
+          try {
+            mixer.update(dt);
+          } catch {
+            mixer = null;
+          }
+        }
+        if (battleCue === 'summon') {
+          animPivot.rotation.x = THREE.MathUtils.lerp(animPivot.rotation.x, 0.16 + Math.sin(time * 8) * 0.04, 0.22);
+          animPivot.rotation.z = THREE.MathUtils.lerp(animPivot.rotation.z, -0.06, 0.2);
+          animPivot.position.y = swimCenterY + 0.08 + Math.sin(time * 6) * 0.04;
+        } else if (battleCue === 'cheer') {
+          animPivot.rotation.x = THREE.MathUtils.lerp(animPivot.rotation.x, -0.06, 0.2);
+          animPivot.rotation.z = Math.sin(time * 7) * 0.08;
+          animPivot.position.y = swimCenterY + Math.abs(Math.sin(time * 6.5)) * 0.22;
+        } else {
+          animPivot.rotation.x = THREE.MathUtils.lerp(animPivot.rotation.x, 0.05, 0.18);
+          animPivot.rotation.z = THREE.MathUtils.lerp(animPivot.rotation.z, Math.sin(time * 2.2) * 0.025, 0.15);
+          animPivot.position.y = swimCenterY + Math.sin(time * 2.6) * 0.05;
+        }
+        return;
+      }
+
+      if (mixer && idleAction && walkAction && runAction) {
+        const targetSwimW = isSwimming ? 1 : 0;
+        const targetJumpW = !isSwimming && !isGrounded && jumpAction ? 1 : 0;
+        const moving = !isSwimming && (isGrounded || !jumpAction) ? THREE.MathUtils.clamp(moveIntensity, 0, 1) : 0;
+        const targetRunW = targetSwimW > 0 || targetJumpW > 0 ? 0 : isSprinting ? moving : 0;
+        const targetWalkW = targetSwimW > 0 || targetJumpW > 0 ? 0 : isSprinting ? 0 : moving;
+        const targetIdleW = targetSwimW > 0 || targetJumpW > 0 ? 0 : Math.max(0, 1 - moving);
+
+        // If custom GLB lacks a dedicated swim clip, gently blend walk/idle animation at swim rhythm while pitching prone
+        const swimFallbackAction = moveIntensity > 0.05 ? walkAction : idleAction;
+        const uniqueActions = new Set<THREE.AnimationAction>([
+          idleAction,
+          walkAction,
+          runAction,
+          ...(jumpAction ? [jumpAction] : []),
+          ...(swimAction ? [swimAction] : []),
+        ]);
+
+        uniqueActions.forEach((act) => {
+          let desired = 0;
+          if (act === idleAction) desired = Math.max(desired, targetIdleW);
+          if (act === walkAction) desired = Math.max(desired, targetWalkW);
+          if (act === runAction) desired = Math.max(desired, targetRunW);
+          if (act === jumpAction) desired = Math.max(desired, targetJumpW);
+          if (swimAction && act === swimAction) desired = Math.max(desired, targetSwimW);
+          if (!swimAction && act === swimFallbackAction) desired = Math.max(desired, targetSwimW);
+          const cur = act.getEffectiveWeight();
+          act.setEffectiveWeight(THREE.MathUtils.lerp(cur, desired, Math.min(1, dt * 12)));
+        });
+
+        if (swimAction && isSwimming) {
+          swimAction.timeScale = isSprinting ? 1.45 : moveIntensity > 0.05 ? 1.1 : 0.72;
+        } else if (!swimAction && isSwimming) {
+          swimFallbackAction.timeScale = isSprinting ? 1.25 : moveIntensity > 0.05 ? 0.88 : 0.45;
+        } else if (walkAction === idleAction && moving > 0.05) {
+          walkAction.timeScale = isSprinting ? 1.55 : 1.05;
+        } else {
+          idleAction.timeScale = 1.0;
+          walkAction.timeScale = 1.1;
+          runAction.timeScale = runAction === walkAction ? 1.55 : 1.15;
+        }
+
+        try {
+          mixer.update(dt);
+        } catch {
+          mixer = null;
+        }
+
+        if (isSwimming) {
+          const diveTilt = THREE.MathUtils.clamp(-velY * 0.04, -0.38, 0.38);
+          const basePronePitch = swimAction ? 0 : moveIntensity > 0.05 ? 1.15 : 0.78;
+          animPivot.rotation.x = THREE.MathUtils.lerp(
+            animPivot.rotation.x,
+            (basePronePitch + diveTilt) * swimBlend,
+            Math.min(1, dt * 8)
+          );
+          animPivot.rotation.z = THREE.MathUtils.lerp(
+            animPivot.rotation.z,
+            Math.sin(swimPhase * 0.5) * (0.04 + moveIntensity * 0.1),
+            Math.min(1, dt * 8)
+          );
+          animPivot.position.y = swimCenterY + Math.sin(time * 2.3) * 0.07;
+        } else {
+          const airTilt = !isGrounded ? THREE.MathUtils.clamp(velY * 0.015, -0.14, 0.14) : 0;
+          animPivot.rotation.x = THREE.MathUtils.lerp(animPivot.rotation.x, airTilt, 0.15);
+          animPivot.position.y = THREE.MathUtils.lerp(animPivot.position.y, swimCenterY, 0.2);
+          animPivot.rotation.z = THREE.MathUtils.lerp(animPivot.rotation.z, 0, 0.2);
+        }
+      } else {
+        // Procedural swim / walk / run / jump motion for static .glb models
+        if (isSwimming) {
+          const diveTilt = THREE.MathUtils.clamp(-velY * 0.042, -0.4, 0.4);
+          const pronePitch = (moveIntensity > 0.05 ? 1.18 : 0.8) + diveTilt;
+          animPivot.rotation.x = THREE.MathUtils.lerp(animPivot.rotation.x, pronePitch * swimBlend, Math.min(1, dt * 8));
+          animPivot.rotation.z = THREE.MathUtils.lerp(
+            animPivot.rotation.z,
+            Math.sin(swimPhase * 0.5) * (0.06 + moveIntensity * 0.12),
+            Math.min(1, dt * 8)
+          );
+          animPivot.position.y = swimCenterY + Math.sin(time * 2.4) * 0.08 + Math.sin(swimPhase) * 0.03 * moveIntensity;
+        } else if (!isGrounded) {
+          const jumpPitch = THREE.MathUtils.clamp(velY * 0.025, -0.22, 0.22);
+          animPivot.rotation.x = THREE.MathUtils.lerp(animPivot.rotation.x, jumpPitch + 0.12, 0.2);
+          animPivot.rotation.z = THREE.MathUtils.lerp(animPivot.rotation.z, 0, 0.2);
+          animPivot.position.y = THREE.MathUtils.lerp(animPivot.position.y, swimCenterY + 0.06, 0.2);
+        } else if (moveIntensity > 0.05) {
+          const bounceAmp = isSprinting ? 0.11 : 0.06;
+          const swayAmp = isSprinting ? 0.08 : 0.045;
+          const leanTarget = (isSprinting ? 0.16 : 0.07) * moveIntensity;
+          animPivot.position.y = swimCenterY + Math.abs(Math.sin(walkPhase)) * bounceAmp * moveIntensity;
+          animPivot.rotation.z = Math.cos(walkPhase) * swayAmp * moveIntensity;
+          animPivot.rotation.x = THREE.MathUtils.lerp(animPivot.rotation.x, leanTarget, 0.2);
+        } else {
+          const idleBob = (Math.sin(time * 2.2) + 1) * 0.018;
+          animPivot.position.y = THREE.MathUtils.lerp(animPivot.position.y, swimCenterY + idleBob, 0.15);
+          animPivot.rotation.z = THREE.MathUtils.lerp(animPivot.rotation.z, Math.sin(time * 1.4) * 0.015, 0.12);
+          animPivot.rotation.x = THREE.MathUtils.lerp(animPivot.rotation.x, 0, 0.15);
+        }
+      }
+    },
+  };
+}
+
 
